@@ -1,0 +1,6 @@
+# Python 3.13. Select a CPU or CUDA torch wheel before installing.
+-r mfred-hierarchy.txt
+-r evidence-retrieval.txt
+-r stream.txt
+-r publication.txt
+-r scale.txt

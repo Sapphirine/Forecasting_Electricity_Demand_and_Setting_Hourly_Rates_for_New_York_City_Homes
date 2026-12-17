@@ -1,0 +1,4 @@
+-r ../requirements.txt
+# Install the CPU or CUDA wheel for this version first, as shown in docs/temporal.md.
+torch==2.15.0
+psutil==7.0.0

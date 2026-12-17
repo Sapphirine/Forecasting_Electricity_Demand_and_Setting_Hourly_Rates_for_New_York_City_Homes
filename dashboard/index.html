@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <script>
+  // Resolve old demo links before the overview starts layout or loads its font.
+  (() => {
+    const query = new URLSearchParams(location.search);
+    if (["date","policy","marketDate"].some(k => query.has(k)) ||
+        /^#(pricing|waterfallSection|marketStudy|todaySection|householdSection|marketExplorer|content)$/.test(location.hash)) {
+      const target = location.hash || (query.has("marketDate") ? "#marketExplorer" : "#householdSection");
+      document.documentElement.hidden = true;
+      // Redirect after the parser's outstanding local requests finish.
+      window.addEventListener("load", () => {
+        location.replace("demo.html" + location.search + target);
+      }, {once: true});
+    }
+  })();
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Electricity pricing in New York City | NYC Grid</title>
+  <meta name="description" content="Weather forecasts, wholesale orders and household electricity bills in New York City. A Columbia University Big Data Analytics project.">
+  <link rel="icon" href="assets/grid.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="data/sections.js"></script>
+  <script defer src="site.js"></script>
+  <script defer src="vendor/d3.min.js"></script>
+  <script defer src="data/market-history.js"></script>
+  <script defer src="market.js"></script>
+</head>
+<body data-page="index">
+<header id="site-header"></header>
+<main id="main" tabindex="-1">
+
+<section class="lead-photo" aria-labelledby="headline">
+  <div class="frame">
+    <p class="category">Columbia University <span> / </span> EECS E6893</p>
+    <h1 id="headline">Electricity pricing<br>in New York City</h1>
+    <p class="deck">When does a weather forecast save more money for an electricity supplier, at the morning purchase or when setting household rates?</p>
+    <div class="actions">
+      <a class="primary-action" href="demo.html#marketExplorer">Replay the NYC market <span aria-hidden="true">→</span></a>
+      <a class="secondary-action" href="demo.html#pricing">Compare orders and rates <span aria-hidden="true">→</span></a>
+    </div>
+  </div>
+</section>
+
+<div class="results-strip">
+  <div class="frame">
+    <div class="strip-heading"><strong>100 modeled homes</strong><span>July – December 2018</span></div>
+    <a href="methods.html#forecast"><span>Hourly error before weather</span><strong>10.95 <small>kWh</small></strong></a>
+    <a href="methods.html#forecast"><span>Hourly error with weather</span><strong>5.85 <small>kWh</small></strong></a>
+    <a href="demo.html#pricing"><span>Purchase savings</span><strong>+$125.35</strong></a>
+    <a href="demo.html#comparisons/weatherValue"><span>Demand response savings</span><strong>+$0.009</strong></a>
+  </div>
+</div>
+<div class="frame opening">
+  <section id="question" class="prose" data-search="Project goal, novelty and key findings">
+    <p class="category">Goal and novelty</p>
+    <h2>What is a better forecast worth?</h2>
+    <p>Every morning, a supplier estimates how much electricity its customers will use tomorrow. It pays the real-time price for a shortfall and receives that same price for a surplus.</p>
+    <p>We replayed each day with four combinations of morning orders and afternoon rates. Changing one decision at a time isolates the effect of the order from the effect of households moving their appliance use.</p>
+    <p>For 100 simulated homes with fixed heating and cooling, a weather-informed purchase saved <strong>$125.35</strong> over six months. Changes in demand saved <strong>less than a penny</strong> more. Those purchases assume a fractional share of a larger order. Rounded to whole megawatts on their own, both orders become zero.</p>
+    <a class="next-link" href="demo.html#pricing">Test the rounding rule <span aria-hidden="true">→</span></a>
+  </section>
+
+  <figure class="snapshot" id="snapshot" aria-labelledby="snapshot-title">
+    <div class="snapshot-head"><p class="category">Market replay</p><span>NYISO Zone J</span></div>
+    <h2 id="snapshot-title">New York City electricity demand</h2>
+    <p>Thanksgiving Day &nbsp; / &nbsp; November 26, 2026</p>
+    <div class="plot-key"><span>Actual demand</span><span>P-7 before 04:00</span></div>
+    <div id="snapshot-chart" role="slider" aria-label="Thanksgiving demand compared with the NYISO forecast" aria-valuemin="1" aria-valuemax="24" aria-valuenow="14" aria-valuetext="13:00 EST, actual 5,587 megawatts, forecast 5,203 megawatts" tabindex="0"></div>
+    <figcaption>At 1 p.m., demand reached 5,587 MW, about 384 MW above the NYISO forecast available before our order.</figcaption>
+    <a class="next-link" href="demo.html?marketDate=2026-11-26#marketExplorer">Replay this day <span aria-hidden="true">→</span></a>
+  </figure>
+</div>
+<section class="research-path">
+  <div class="frame">
+    <p class="category">Study design</p>
+    <h2>How we tested the two decisions</h2>
+    <div class="path-links">
+      <a href="datasets.html"><h3>Data <span aria-hidden="true">→</span></h3>
+        <p>Compare modeled homes with measured demand, archived forecasts and hourly New York power prices.</p></a>
+      <a href="methods.html"><h3>Methods <span aria-hidden="true">→</span></h3>
+        <p>Track forecast errors through purchases, signed settlement and protected household energy bills.</p></a>
+      <a href="technology.html"><h3>Technology <span aria-hidden="true">→</span></h3>
+        <p>Follow 450 million quarter-hour readings through the data pipeline, model training and recovery tests.</p></a>
+    </div>
+  </div>
+</section>
+<section id="approach" class="approach" data-search="What is new in the two-stage pricing study">
+  <div class="frame">
+    <p class="category">Decision timeline</p>
+    <h2>From the first order to the final bill</h2>
+    <ol class="timeline">
+      <li><span>04:00 &nbsp; / &nbsp; Day before</span><h3>Buy electricity</h3><p>Use information available at the time to estimate demand for each hour of the next day. Record the order and hold it fixed.</p><a href="demo.html#pricing">Compare orders →</a></li>
+      <li><span>16:00 &nbsp; / &nbsp; Day before</span><h3>Set household rates</h3><p>Use published day-ahead prices to choose a tariff. Run the same homes with flat and hourly prices, keeping the order unchanged.</p><a href="demo.html?comparison=tariffs#pricing">Compare rates →</a></li>
+      <li><span>Delivery &amp; month end</span><h3>Settle the difference</h3><p>Price each shortfall or surplus on the real-time market. Rebate any charge above the agreed household bill limit at month end.</p><a href="demo.html#householdSection">Inspect a bill →</a></li>
+    </ol>
+  </div>
+</section>
+<section id="results" class="frame opening findings" data-search="Thermostats, apartment meters and purchasing results">
+  <div class="prose">
+    <p class="category">Further findings</p>
+    <h2>What could a tariff pay for?</h2>
+    <p>With the weather order fixed, buying energy cost <strong>$14,255.19</strong> for 100 homes at flat rates. Even if every household paid the maximum allowed under a 2% monthly bill limit, receipts could reach only <strong>$13,307.08</strong>.</p>
+    <p>Give the supplier perfect knowledge of real-time prices. Let it move every washer, dryer and dishwasher load to the cheapest hour that day. It still falls <strong>$674.62 short</strong>. That limit depends on a flat rate based on May 1–June 29 day-ahead prices.</p>
+    <a class="next-link" href="demo.html#comparisons/recovery">Test another bill limit <span aria-hidden="true">→</span></a>
+    <h2>What if thermostats respond too?</h2>
+    <p>In a separate simulation of 12,854 homes, we changed the thermostat control first. Then we held that controller fixed and varied prices by hour. Both steps assume enough equipment capacity to keep homes comfortable.</p>
+    <div class="peak-figure">
+      <h3>Reduction in the average daily peak</h3>
+      <div class="plot-key"><span>Smart thermostat at a flat rate</span><span>Additional effect of hourly rates</span></div>
+      <div class="bar-label">Cooling <strong>417.1 kW</strong></div>
+      <div class="bar"><span style="width:45.19%">248.5</span><span style="width:30.65%">168.6</span></div>
+      <div class="bar-label">Heat pumps <strong>550.0 kW</strong></div>
+      <div class="bar"><span style="width:44.21%">243.1</span><span style="width:55.79%">306.8</span></div>
+      <p>Lower daily peaks did not always help at the grid’s busiest hour. During the annual statewide peak, hourly pricing lowered modeled cooling-portfolio demand by 142.7 kW and raised heat-pump portfolio demand by 27.2 kW.</p>
+      <a class="next-link" href="demo.html#waterfallSection">Compare the controls <span aria-hidden="true">→</span></a>
+    </div>
+    <h2>Checks against real demand</h2>
+    <p>For 390 Manhattan apartments, adding airport forecasts to calendar and recent weather data reduced hourly error from <strong>12.05 to 9.24 kWh</strong>. Using those predictions for a share of a larger purchase would have saved $1,121.49 over 7,328 matched hours in 2022. The meters recorded consumption. The purchases are hypothetical.</p>
+    <p>The citywide forecast test tells a different story. Through October 2026 a blend of three models had the smallest average error. In November the two-model forecast did better. The order and price history let you see exactly which hours drove costs.</p>
+    <a class="next-link" href="demo.html?marketDate=2026-11-30&amp;period=ytd#marketExplorer">Replay the Zone J market <span aria-hidden="true">→</span></a>
+  </div>
+  <aside class="read-more">
+    <h3>Explore the evidence</h3>
+    <a href="demo.html#marketExplorer">NYC market<span>Explore 43,080 hourly records from 2022–26</span></a>
+    <a href="demo.html#householdSection">Household bills<span>Trace the price, appliance use and monthly credit</span></a>
+    <a href="demo.html#comparisons">Study comparisons<span>Inspect model results and underlying tables</span></a>
+    <a href="demo.html#evidence">Research evidence<span>Check a finding against its source records</span></a>
+    <h3>Project team</h3>
+    <p>Calvin Chou, Rayna Liu and Grace Yao<br>Columbia University · Fall 2026</p>
+    <a class="next-link" href="../deliverables/report.pdf">Read the report (PDF) <span aria-hidden="true">→</span></a>
+  </aside>
+</section>
+
+</main>
+<footer id="site-footer"></footer>
+</body>
+</html>

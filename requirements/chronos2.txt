@@ -1,0 +1,8 @@
+# Install in the project or Colab GPU environment with its CUDA-enabled PyTorch.
+chronos-forecasting==2.3.2
+transformers==5.24.1
+accelerate==1.16.0
+threadpoolctl==3.5.0
+peft==0.22.0
+
+huggingface-hub==1.33.0

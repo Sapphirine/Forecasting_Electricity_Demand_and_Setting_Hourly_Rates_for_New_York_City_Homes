@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Methods | NYC Grid</title>
+  <meta name="description" content="A weekly demand estimate gave us a starting point. Each test raised a new question about the cost of buying power, the timing of consumption or the accuracy of the next forecast.">
+  <link rel="icon" href="assets/grid.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="data/sections.js"></script>
+  <script defer src="site.js"></script>
+</head>
+<body data-page="methods">
+<header id="site-header"></header>
+<main id="main" tabindex="-1">
+<div class="frame article-head">
+  <p class="category">NYC Grid &nbsp; / &nbsp; Study methods</p>
+  <h1>Methods</h1>
+  <p>A weekly demand estimate gave us a starting point. Each test raised a new question about the cost of buying power, the timing of consumption or the accuracy of the next forecast.</p>
+</div>
+<div class="frame article-layout ordered">
+  <nav class="contents" aria-label="On this page">
+    <h2>On this page</h2>
+      <a href="#forecast">Demand forecasts</a>
+      <a href="#settlement">Purchase and price</a>
+      <a href="#transfer">New years and homes</a>
+      <a href="#meters">Real meters</a>
+      <a href="#procurement">Purchasing rules</a>
+      <a href="#tariffs">Rates and bills</a>
+      <a href="#thermostats">Thermostat controls</a>
+      <a href="#november">November and timing</a>
+  </nav>
+  <article class="prose">
+<section data-search="" id="forecast">
+  <h2>Start with last week’s demand</h2>
+  <p>At 04:00 in New York, how much electricity should a supplier buy for each hour of tomorrow? Our first estimate simply repeated the load from the same hour last week. For 100 simulated homes across the five boroughs, that missed the mark by 12.52 kWh per hour on average.</p>
+  <p>We fitted models on January–April 2018, selected them on May–June and replayed the next 184 days, including both 01:00 hours when the clocks went back. First we gave the models the calendar and recent consumption. Then we added temperature and dew point forecasts, allowing six hours for weather bulletins to reach the supplier.</p>
+  <div class="table-scroll">
+    <table>
+      <caption>Mean absolute error across 4,417 hours, July–December 2018</caption>
+      <thead><tr><th scope="col">Forecast for 100 homes</th><th scope="col">History only</th><th scope="col">With issued weather</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Ridge regression</th><td>10.95 kWh</td><td>5.85 kWh</td></tr>
+        <tr><th scope="row">Gradient-boosted trees</th><td>11.41 kWh</td><td>6.49 kWh</td></tr>
+        <tr><th scope="row">Temporal convolution</th><td>11.55 kWh</td><td>6.48 kWh</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Ridge regression, a linear model that shrinks fitted coefficients toward zero, won validation. We refitted it each Sunday as new records became available. Weather cut its hourly error by 46.6%. To find out what that was worth, we used each forecast to buy electricity.</p>
+  <p>To make the comparison harder, we gave two boosted trees the same seasonal patterns, recent demand and observed weather. Both used 31 leaves on the 100-home sample. Adding issued guidance to one tree model lowered its hourly error from 11.01 to 6.37 kWh and cut the purchase cost by $125.09.</p>
+  <details>
+    <summary>Timing, weather bias and the neural benchmark</summary>
+    <p>We used load readings from 48, 72 and 168 hours earlier and a rolling history ending at least 48 hours before delivery. In a diagnostic run, replacing forecasts with actual weather lowered error to 5.20 kWh. Adding 3°C to both forecast temperature and dew point raised it to 9.63 kWh.</p>
+    <p>A later test trained a four-hour convolutional network to predict deviations from last week’s load. We repeated training on CPU and CUDA using the same 27 weekly starting dates. The weather regression still had the lowest error of these three models.</p>
+  </details>
+  <p class="source-note"><a href="../outputs/forecast/metrics.csv">Forecast scores</a> · <a href="../docs/temporal.md">Neural benchmark</a></p>
+</section>
+
+<section data-search="" id="settlement">
+  <h2>Separate the purchase from the price</h2>
+  <p>At 04:00 on the prior day we commit an hourly purchase. At 16:00 the supplier can see day-ahead prices and post household rates. Those are our decision times. We treat both the order and the customers as too small to change market prices.</p>
+  <p>For an order of <var>q</var> kWh and delivery of <var>L</var> kWh, the simulated cost in dollars is <strong>[q × day-ahead price + (L − q) × real-time price] / 1,000</strong>. Both prices are in $/MWh. If we change only the order, the gain equals the change in quantity times the real-time minus day-ahead spread, divided by 1,000.</p>
+  <p>We ran the same day four ways, independently giving the morning buyer and the afternoon rate calculation a forecast with or without weather. The morning order also enters the afternoon test for covering expected costs. We therefore count the effect of the order on rates separately from the direct saving on purchases.</p>
+  <div class="table-scroll"><table>
+    <caption>Six-month procurement savings from weather in the ridge models</caption>
+    <thead><tr><th>Homes</th><th>Order only</th><th>Response</th><th>Combined</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">100</th><td>$125.35</td><td>$0.009</td><td>$125.36</td></tr>
+      <tr><th scope="row">1,000</th><td>$1,188.55</td><td>$2.42</td><td>$1,190.98</td></tr>
+      <tr><th scope="row">12,854</th><td>$15,130.48</td><td>$23.95</td><td>$15,154.43</td></tr>
+    </tbody>
+  </table></div>
+  <p>The 100-home result is sensitive to a few hours. Five days accounted for $64.05 of the combined $125.36. Changing the screen first added 1.08 cents, then changing the price signal cost 0.14 cents. Reversing the order cost 39.43 cents first and saved 40.37 cents next. The net effect on demand cost is the same either way.</p>
+  <details>
+    <summary>Which orders could a supplier submit?</summary>
+    <p>These calculations value fractional quantities inside a larger book. NYISO’s <a href="https://mis.nyiso.com/public/htm/constraints/constraints.htm">bid validation rules</a> require whole megawatts for the load bids considered here. With no other positions and each order rounded to the nearest MW, the 100-home orders are identical. At 1,000 homes the purchase gain falls to $597.35. At 12,854 it rises to $15,966.40. Other portfolio positions would change which hours cross a boundary.</p>
+    <p>Settlement covers hourly energy only. We omit capacity obligations, losses outside the market prices, distribution service, taxes and uplift. Negative spreads can reward a larger forecast error. We check the sign hour by hour.</p>
+  </details>
+  <p class="source-note"><a href="demo.html#pricing">Interactive replay</a> · <a href="../outputs/validation/bid_increments.csv">Order increments</a> · <a href="../outputs/validation/nested/100/effects.csv">Two paths</a> · <a href="../outputs/validation/nested/100/intervals.csv">Daily uncertainty</a></p>
+</section>
+
+<section data-search="" id="transfer">
+  <h2>Change the weather year and the homes</h2>
+  <p>One summer could exaggerate the value of air-conditioning forecasts. We trained on 250 simulated homes in 2012, froze the coefficients and tested the same building models in 2018. Issued weather again reduced hourly error, from 17.14 to 9.80 kWh. Adding recent temperatures from multiple airports brought it down to 8.73 kWh.</p>
+  <p>We then tested how well a small sample could represent all 12,854 occupied NYC dwelling models. For a revised forecast and tariff, weighting 100 homes by borough and prior consumption put the estimated wholesale saving within $51.37 of the full simulation. But it predicted a 198.71 kW cut in the six-month maximum. The full portfolio showed only 19.88 kW. We used all homes for the subsequent peak tests.</p>
+  <details>
+    <summary>Other transfer and model comparisons</summary>
+    <p>We applied the original tariff to 900 other homes and checked the revised forecasting method on a second group of 250 buildings. Averaging regression and trees worked best within 2018. Regression alone transferred best among those candidates across years. A separate GPU experiment gave a shared household neural model one-quarter of the forecast weight. Error on the matched 250 homes edged down from 8.731 to 8.640 kWh, while wholesale cost rose $6.76.</p>
+    <p>We also tested nine monthly models on Con Edison billing totals across 173 ZIP codes. A weather adjustment to a seasonal profile cut error from 33.10 to 28.46 kWh per account-month in 2024–25. Its lead narrowed to 0.02 kWh in the first half of 2026 and reversed when we weighted ZIP codes by account count.</p>
+  </details>
+  <p class="source-note"><a href="../outputs/multiyear/metrics.csv">Cross-year tests</a> · <a href="../outputs/roster_settlement/summary.csv">Sample and full portfolio</a> · <a href="../docs/registry-2026.md">Utility accounts</a></p>
+</section>
+
+<section data-search="" id="meters">
+  <h2>Check the result against real meters</h2>
+  <p>Columbia’s MFRED data report totals for 26 groups of 15 Manhattan apartments. We trained on 2019–20, selected models in 2021 and matched demand to weather records available before the order. This gave us 7,328 common 2022 hours. We did not simulate household response on those meters.</p>
+  <p>Adding issued guidance to recent local weather and calendar interactions lowered hourly error from <strong>12.05 to 9.24 kWh</strong> and simulated cost by $1,121.49. Holding tree complexity fixed at 31 leaves also lowered error, from 11.60 to 7.89 kWh, and saved $997.85. Both orders round to zero as isolated bids.</p>
+  <p>A separate model comparison had 7,712 matched hours. Its totals cannot be compared directly with the shorter station panel.</p>
+  <div class="table-scroll">
+    <table>
+      <caption>Measured demand for 390 Manhattan apartments, simulated purchases</caption>
+      <thead><tr><th scope="col">Model</th><th scope="col">Hourly error</th><th scope="col">Wholesale cost</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">History regression</th><td>12.603 kWh</td><td>$96,985.69</td></tr>
+        <tr><th scope="row">Weather tree</th><td>8.109 kWh</td><td>$96,040.96</td></tr>
+        <tr><th scope="row">Neural network</th><td>7.087 kWh</td><td>$96,019.62</td></tr>
+        <tr><th scope="row">Chronos-2</th><td>7.259 kWh</td><td>$96,321.50</td></tr>
+        <tr><th scope="row">Equal blend of neural and Chronos-2</th><td>6.608 kWh</td><td>$96,170.56</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>The blend had the lowest error. It still cost $150.94 more than the neural forecast alone. Of that difference, $143.41 came from when the mistakes occurred relative to the spread between real-time and day-ahead prices. December 24 alone accounted for $77.90 of the extra cost.</p>
+  <details>
+    <summary>How we reconciled meters and tested Chronos-2</summary>
+    <p>We made separate forecasts of each group and of their sum, then reconciled them using 2021 errors. Shrinking the covariance toward a scaled identity matrix or shrinking only off-diagonal terms gave nearly identical aggregate errors of 7.087 kWh. Training on the total and simply adding fixed group forecasts answer different questions.</p>
+    <p>For individual meters in Los Alamos, the univariate Chronos-2 forecast beat the physical baseline through 15 meters with 192 hours of input history. At 30 the ranking changed. On the L4 using 512 hours it still led at 119 meters. Hardware and fitting settings changed together. The pretrained model’s exposure to these series is unknown.</p>
+  </details>
+  <p class="source-note"><a href="../outputs/gcp_review/extras/mfred_scores.csv">Earlier meter scores</a> · <a href="../outputs/validation/measured/scores.csv">New matched tests</a> · <a href="demo.html#comparisons/contextTests">History length</a> · <a href="../outputs/gcp_review/extras/mfred_decomposition.csv">Cost breakdown</a> · <a href="../docs/tsfm-benchmark.md">Model tuning</a></p>
+</section>
+
+<section data-search="" id="procurement">
+  <h2>Train the buyer on cost</h2>
+  <p>If a missed purchase is especially costly on a hot afternoon, should the supplier buy extra insurance? We held the flat tariff and delivered demand fixed across 169 days for the original 100 homes. We tested 12 purchase rules, using recent forecast errors to adjust orders by at most 15%. Buying extra energy based on the 90th percentile of past errors saved $35.78 against the point forecast, but surplus purchases rose from 12.08 to 38.68 MWh.</p>
+  <p>We then used decision-focused learning to train a purchasing model directly on settlement cost and the average cost of the worst 5% of days, a risk measure called conditional value at risk. It saved $48.47 with 23.71 MWh of surplus. Neither saving was conclusive. In Manhattan, the same approach saved an additional $333.40 over buying the weather forecast, again with an interval that included zero.</p>
+  <h3>Would a buyer benefit from seeing the rest of New York?</h3>
+  <p>On the larger New York City market we held the starting order, network architecture and training loss fixed. We then exposed the same network to either local information or all 11 zones. Both versions preserved daily energy, limited each change to 5% of the order and paid $1 per MWh moved from one hour to another.</p>
+  <p>From January 2022 through October 2026 the three-seed local model saved $2.96 million while the regional model lost $32,787. A 28-day block interval for the difference included zero. In November both lost money. The earlier graph comparison also changed the model and its risk objective.</p>
+  <details>
+    <summary>Can a simple buyer compete?</summary>
+    <p>We used the last 56 eligible complete days to estimate hourly price spreads. The mean-spread rule shifts purchases toward hours with a high expected real-time premium. A second rule solves a linear program that also penalizes tail losses. On the same 100-home weather order, these choices saved $16.61 and $14.39 relative to buying the point forecast. Both intervals included zero.</p>
+    <p>The 11-zone price archive lacks full historical inputs for 19 days in July 2026. The models skip incomplete histories. A separate Zone J reconstruction supplies settlement prices. No later price enters a pre-order feature.</p>
+  </details>
+  <p class="source-note"><a href="../outputs/validation/regional/summary.csv">Matched orders</a> · <a href="../outputs/validation/regional/intervals.csv">Paired estimates</a> · <a href="../outputs/validation/regional/home_intervals.csv">100-home controls</a></p>
+</section>
+
+<section data-search="" id="tariffs">
+  <h2>Who pays when the supplier cuts the peak?</h2>
+  <p>The original screen compared nine rate schedules bounded between 35% and 225% of flat. It rejected rates that could not cover expected procurement cost and posted flat prices on 104 of 184 days. The 64 participating households could move up to 75% of wet-appliance use up to three hours earlier or later that day. They had to know each job in advance.</p>
+  <p>With 2% monthly bill protection this reduced the mean daily peak by 0.162 kW, left the highest peak at 160.631 kW and lost the supplier $1,415.57 on energy. Households paid less in total. We tested a second design that lets jobs move only after arrival and matches projected receipts after credits to flat service. This does not force actual receipts to match.</p>
+  <div class="table-scroll"><table>
+    <caption>Changes from flat at the same weather order for 100 homes</caption>
+    <thead><tr><th>Rate</th><th>Mean peak cut</th><th>Higher peaks</th><th>Cost saved</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Cost screen</th><td>0.321 kW</td><td>35 days</td><td>$3.85</td></tr>
+      <tr><th scope="row">Peak screen</th><td>0.334 kW</td><td>10 days</td><td>$2.51</td></tr>
+      <tr><th scope="row">Matched time of use</th><td>0.318 kW</td><td>15 days</td><td>$2.99</td></tr>
+      <tr><th scope="row">Matched wholesale</th><td>0.286 kW</td><td>39 days</td><td>$4.01</td></tr>
+    </tbody>
+  </table></div>
+  <p>At $0.12 per kW of daily peak, 401 of 600 monthly bills rose and 143 received a credit. Households paid $29.75 more in total. Only $2.51 of the $32.26 improvement in supplier margin came from lower energy costs. No modeled shift reduced demand at either the statewide or city peak under this rate.</p>
+  <p>The main simulation schedules appliances at gross rates. When households consider the credit on their bill so far, modeled shifting falls from 315.9 to 235.3 kWh and the average daily peak cut drops from 0.334 to 0.240 kW. In 20 household months the remaining bill saving fails to cover the inconvenience of waiting. <a href="demo.html#comparisons/incentives">Compare three household rules</a>.</p>
+  <p>Holding the peak-aware price differences fixed, raising every hourly rate and the bill reference by 0.33223¢/kWh would cover the six months of wholesale costs. This uses hindsight. All 600 payments would exceed the original 102% ceiling, and August and November would still lose money. <a href="demo.html#comparisons/recoveryPrice">Compare the reference prices</a>.</p>
+  <p>The 10 higher peaks occurred at the original peak hour. The matched time-of-use rate created two higher peaks at different hours. Across all six months, 64 households paid more and 36 paid less under the peak screen. Households without permission to shift paid an average of $0.62 more. Participants paid $0.12 more.</p>
+  <details>
+    <summary>What limits the result?</summary>
+    <p>Sharing receiving capacity among requests with a linear program increased the average peak cut to 0.609 kW. Feeding delivered loads back into weekly training gave a purchase-plus-response saving of $125.72 under the original screen. These checks rely on assumed participation, inconvenience costs and the ability to split an appliance job.</p>
+    <p>With perfect real-time prices, a supplier could save at most $273.49 by moving every wet load to the cheapest hour of its day. At 102% of the original flat bill, the supplier could collect at most $13,307.08. Minimum procurement cost is $13,981.70. A higher reference rate can change the conclusion.</p>
+  </details>
+  <p class="source-note"><a href="demo.html#comparisons/protected">Compare rates</a> · <a href="demo.html#comparisons/billGroups">Household groups</a> · <a href="demo.html#comparisons/displacement">Rebound</a> · <a href="demo.html#comparisons/recovery">Recovery limits</a></p>
+</section>
+
+<section data-search="" id="thermostats">
+  <h2>Isolate what hourly prices add to a smart thermostat</h2>
+  <p>We simulated heat stored in the indoor air and the building fabric. A controller responds to temperatures, forecast weather and posted rates. We first replaced the basic thermostat at a flat rate. Then we changed the rate for both the controller and flexible appliances, holding the control rule fixed.</p>
+  <div class="table-scroll"><table>
+    <caption>Changes across 12,854 simulated homes in July–December 2018</caption>
+    <thead><tr><th>Measure</th><th>Cooling</th><th>Heat pumps</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Control alone, mean peak cut</th><td>248.5 kW</td><td>243.1 kW</td></tr>
+      <tr><th scope="row">Hourly prices, further cut</th><td>168.6 kW</td><td>306.8 kW</td></tr>
+      <tr><th scope="row">Days with higher peaks under hourly prices</th><td>31</td><td>45</td></tr>
+      <tr><th scope="row">Demand cut at annual statewide peak</th><td>142.7 kW</td><td>−27.2 kW</td></tr>
+      <tr><th scope="row">Demand cut at annual Zone J peak</th><td>163.8 kW</td><td>7.8 kW</td></tr>
+    </tbody>
+  </table></div>
+  <p>Both hourly-price effects depend on assumed equipment capacity. Removing the design floor and using fitted capacities put at least one dwelling outside its comfort band in 4,413 of 4,417 hours for cooling and 4,416 for heat pumps. These simulations cannot establish safe settings for actual homes.</p>
+  <details>
+    <summary>How much depends on moving a job earlier?</summary>
+    <p>At the same prices and with the same receiving limits on each possible move, disallowing earlier appliance use reduced the extra peak cuts to 156.6 and 295.0 kW. Reductions in average daily peaks do not imply capacity savings. The two grid peaks occurred on different dates.</p>
+    <p>We fit thermal behavior in May, so freezing conditions require extrapolation. A further sensitivity keeps the posted rates and changes the billing interval from monthly to seasonal. Under seasonal protection a household can pay more than 102% of the flat bill in a particular winter month.</p>
+  </details>
+  <p class="source-note"><a href="demo.html#comparisons/thermostat">Separate responses</a> · <a href="demo.html#comparisons/equipmentLimits">Capacity stress</a> · <a href="demo.html#comparisons/thermalBills">Monthly and seasonal credits</a></p>
+</section>
+
+<section data-search="" id="november">
+  <h2>Check the operator forecast and the November reversal</h2>
+  <p>We compared the forecast available to our buyer at 04:00 with later NYISO P-7 releases. The forecast file beginning on the delivery date was unavailable at 04:00 and before the ordinary 05:00 bid deadline under the archive timing proxy. An earlier file already included that delivery day. Allowing the later file would nearly erase the historical gap.</p>
+  <div class="table-scroll"><table>
+    <caption>Mean absolute error in Zone J load, in MW</caption>
+    <thead><tr><th>Forecast</th><th>Jan 2022–Oct 2026</th><th>Nov 2026</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">P-7 before 04:00</th><td>135.67</td><td>70.06</td></tr>
+      <tr><th scope="row">Two models</th><td>120.92</td><td>57.87</td></tr>
+      <tr><th scope="row">Three models</th><td>115.31</td><td>60.82</td></tr>
+      <tr><th scope="row">P-7 before 16:00, diagnostic</th><td>115.44</td><td>61.28</td></tr>
+      <tr><th scope="row">P-7 beginning on delivery date, unrestricted</th><td>115.36</td><td>61.28</td></tr>
+    </tbody>
+  </table></div>
+  <p>One forecast gives equal weight to corrected P-7 and a local neural forecast. The other weights them at 40% and 30% and gives Chronos-2 the remaining 30%. Earlier work fixed those weights before scoring 721 November hours. The ranking reversed that month, with an interval for the difference spanning zero.</p>
+  <details>
+    <summary>How much can a replay tell us?</summary>
+    <p>The later checks revisit known results. We compare the same calendar days and sample consecutive blocks of 7, 14 and 28 days without joining winter to summer. We also report tests that allow correlated errors and use a Holm adjustment within comparison families. Neither technique adds independent weather years.</p>
+    <p>The NYISO series includes every sector. Pricing this volume at fixed market prices illustrates exposure. An actual change in purchases that large could affect the prices themselves. A plausible bid would also have to meet credit and scheduling requirements.</p>
+  </details>
+  <p class="source-note"><a href="../outputs/validation/operator_scores.csv">Release tests</a> · <a href="../outputs/gcp_review/forecasts/scores.csv">Earlier forecast scores</a> · <a href="demo.html#marketStudy">Market comparison</a></p>
+</section>
+
+    <a class="button-red" href="technology.html">Inside the technology <span aria-hidden="true">→</span></a>
+  </article>
+</div>
+</main>
+<footer id="site-footer"></footer>
+</body>
+</html>

@@ -1,0 +1,11 @@
+PREFIX e: <https://example.org/nyc-energy/v1/>
+PREFIX prov: <http://www.w3.org/ns/prov#>
+SELECT ?month ?arm (COUNT(DISTINCT ?s) AS ?delivery_days)
+       (SUM(?daily) AS ?sum_daily_cost_usd) ?ledger_cost_usd ?rebate_usd ?margin_usd
+WHERE {
+    ?ledger a e:ProtectedLedger ; e:month ?month ; e:arm ?arm ; e:costUSD ?ledger_cost_usd ;
+            e:rebateUSD ?rebate_usd ; e:marginUSD ?margin_usd ; prov:wasDerivedFrom ?s .
+    ?s a e:DailySettlement ; e:costUSD ?daily .
+}
+GROUP BY ?month ?arm ?ledger_cost_usd ?rebate_usd ?margin_usd
+ORDER BY ?month ?arm

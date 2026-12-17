@@ -1,0 +1,9 @@
+# Python 3.13; required for the main analysis, data rebuild and portable verification.
+numpy==2.3.5
+pandas==2.3.3
+pyarrow==21.0.0
+scipy==1.16.3
+scikit-learn==1.7.2
+threadpoolctl==3.5.0
+matplotlib==3.10.6
+requests==2.34.2

@@ -1,0 +1,8 @@
+# Python 3.13 release environment. Install the CUDA-enabled torch wheel first.
+-r mfred-hierarchy.txt
+-r chronos2.txt
+-r scale.txt
+# Retrieval uses the bundled ONNX encoder. llama.cpp needs CUDA support for GGUF offload.
+onnxruntime==1.32.0
+tokenizers==0.23.3
+llama-cpp-python==0.3.19

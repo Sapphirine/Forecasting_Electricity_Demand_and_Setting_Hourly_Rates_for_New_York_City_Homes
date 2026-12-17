@@ -1,0 +1,14 @@
+# Serialization environment for the original annual Parquet objects.
+# Use the ordinary validation environment for the other experiments.
+name: e6893-storage
+channels:
+  - defaults
+dependencies:
+  - python=3.13.9=h7e8bc2b_100_cp313
+  - numpy=2.3.5=py313h08c6c3d_0
+  - pandas=2.3.3=py313h23c847b_1
+  - psutil=7.0.0=py313hee96239_1
+  - pyarrow=21.0.0=py313h23c847b_0
+  - arrow-cpp=21.0.0=hac1acdb_1
+  - zstd=1.5.7=h11fc155_0
+  - snappy=1.2.1=h6a678d5_0

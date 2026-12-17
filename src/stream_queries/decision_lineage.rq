@@ -1,0 +1,12 @@
+PREFIX e: <https://example.org/nyc-energy/v1/>
+PREFIX prov: <http://www.w3.org/ns/prov#>
+SELECT ?date ?arm ?cycle_utc ?available_utc ?purchase_utc ?posted_utc ?cost_usd ?ledger_month
+WHERE {
+    ?ledger a e:ProtectedLedger ; e:month ?ledger_month ; prov:wasDerivedFrom ?settlement .
+    ?settlement e:costUSD ?cost_usd ; prov:wasGeneratedBy ?run .
+    ?run e:purchasePlan ?purchase ; e:postedTariff ?tariff .
+    ?tariff e:demandForecast ?forecast ; e:postedUTC ?posted_utc .
+    ?purchase e:date ?date ; e:arm ?arm ; e:demandForecast ?forecast ; e:cutoffUTC ?purchase_utc .
+    OPTIONAL { ?forecast prov:wasDerivedFrom ?cycle . ?cycle a e:WeatherCycle ; e:cycleUTC ?cycle_utc ; e:availableUTC ?available_utc . }
+}
+ORDER BY ?date ?arm

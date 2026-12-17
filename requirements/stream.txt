@@ -1,0 +1,2 @@
+# Add to the main analysis environment to serialize and query replay provenance.
+rdflib==7.3.0

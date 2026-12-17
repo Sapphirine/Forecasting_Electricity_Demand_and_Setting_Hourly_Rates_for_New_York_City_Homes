@@ -1,0 +1,10 @@
+PREFIX e: <https://example.org/nyc-energy/v1/>
+SELECT ?month ?arm ?allowance ?version (COUNT(?bill) AS ?bills)
+       (SUM(?net) AS ?net_usd) (SUM(?rebate) AS ?rebate_usd)
+WHERE {
+    ?posting a e:PostingVersion ; e:month ?month ; e:arm ?arm ;
+             e:allowance ?allowance ; e:ledgerVersion ?version .
+    ?bill a e:ProtectedBill ; e:posting ?posting ; e:netUSD ?net ; e:rebateUSD ?rebate .
+}
+GROUP BY ?month ?arm ?allowance ?version
+ORDER BY ?month ?arm ?version ?allowance

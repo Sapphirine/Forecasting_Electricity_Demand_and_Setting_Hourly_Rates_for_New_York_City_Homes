@@ -1,0 +1,4 @@
+-r ../requirements.txt
+# PySpark additionally requires a full Java 21 JDK.
+pyspark==4.2.0
+psutil==7.0.0

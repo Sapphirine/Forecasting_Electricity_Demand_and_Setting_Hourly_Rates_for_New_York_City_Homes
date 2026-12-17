@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Datasets | NYC Grid</title>
+  <meta name="description" content="How we combined household electricity use, weather forecasts and New York power prices, and checked the result against metered demand.">
+  <link rel="icon" href="assets/grid.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="data/sections.js"></script>
+  <script defer src="site.js"></script>
+</head>
+<body data-page="datasets">
+<header id="site-header"></header>
+<main id="main" tabindex="-1">
+<div class="frame article-head">
+  <p class="category">NYC Grid &nbsp; / &nbsp; Data sources</p>
+  <h1>Datasets</h1>
+  <p>How we combined household electricity use, weather forecasts and New York power prices, and checked the result against metered demand.</p>
+</div>
+<div class="frame article-layout">
+  <nav class="contents" aria-label="On this page">
+    <h2>On this page</h2>
+      <a href="#homes">Simulated homes</a>
+      <a href="#market">Wholesale markets</a>
+      <a href="#weather">Weather forecasts</a>
+      <a href="#alignment">Joining the records</a>
+      <a href="#availability">Missing and late data</a>
+      <a href="#meters">Residential meters</a>
+  </nav>
+  <article class="prose">
+<section data-search="" id="homes">
+  <h2>Electricity use by appliance</h2>
+  <p>How much of a home’s evening demand can move to a cheaper hour? A utility bill gives the total. To find the part attributable to a washer, dryer or dishwasher, we used the National Renewable Energy Laboratory’s ResStock simulations. Each dwelling has a separate electricity reading for each end use every 15 minutes.</p>
+  <p>ResStock’s 2024.2 release includes 12,854 occupied dwelling models across the five boroughs under 2018 weather. We ranked their building IDs by a fixed SHA-256 hash and took the first 100, giving each equal weight. We used the same ordering at 1,000 and 12,854 homes. The three samples overlap. They describe the models in the files, with no population weights or independent replications.</p>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th scope="col">Study</th><th scope="col">Simulated homes</th><th scope="col">What the comparison isolates</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Original tariff</th><td>100</td><td>Of 694.82 MWh consumed in 2018, the three appliances used 21.63 MWh. Only this 3.11% could enter the scheduling model.</td></tr>
+        <tr><th scope="row">Sampling and scale</th><td>Up to 12,854</td><td>We compared smaller samples with the full population of models. A separate 100-home sample used borough and earlier consumption to assign weights. The timing benchmarks also tested 1,000 distinct homes.</td></tr>
+        <tr><th scope="row">Weather transfer</th><td>Two distinct groups of 250</td><td>ResStock 2025.1 lets us match the same building IDs across 2012 and 2018. A second group tests whether results carry over to other homes.</td></tr>
+        <tr><th scope="row">Electrification</th><td>12,854 matched pairs</td><td>We paired the original equipment with ResStock Upgrade 12 by building ID to test how heat pumps change the timing of peak demand.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Heating, cooling and water heating stayed outside the original appliance budget. The thermostat study used separate equipment and temperature records to model heating and cooling. All changes in demand under a new rate are simulations.</p>
+  <p class="source-note"><a href="https://doi.org/10.25984/1876417">ResStock release</a> · <a href="../data/processed/cohort.csv">100-home sample</a> · <a href="../data/processed/source_manifest.csv">Source files and checksums</a> · <a href="../docs/housing-sampling.md">Sampling design</a> · <a href="../data/thermal/bilevel/source_audit.json">Equipment matches</a></p>
+</section>
+
+<section data-search="" id="market">
+  <h2>New York wholesale markets</h2>
+  <p>The New York Independent System Operator (NYISO) reports New York City as Zone J, identified in the archive as <code>N.Y.C.</code> and location 61761. Its load includes businesses and other customers alongside households. It gives us a measured city demand curve and the wholesale prices needed to value a purchase.</p>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th scope="col">NYISO product</th><th scope="col">Record</th><th scope="col">Use in the study</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><a href="https://mis.nyiso.com/public/P-7list.htm">P-7</a></th><td>Issued load forecast, MW</td><td>Identify the latest archived forecast covering the day before our order cutoff. Later files provide a separate accuracy check.</td></tr>
+        <tr><th scope="row"><a href="https://mis.nyiso.com/public/P-58Clist.htm">P-58C</a></th><td>Hourly average demand, MW</td><td>Score forecasts against delivered load. We also checked the clock against P-58B power readings.</td></tr>
+        <tr><th scope="row"><a href="https://mis.nyiso.com/public/P-2Alist.htm">P-2A</a></th><td>Day-ahead price, $/MWh</td><td>Price the amount ordered in advance and inform the rate posted later that afternoon.</td></tr>
+        <tr><th scope="row"><a href="https://mis.nyiso.com/public/P-4Alist.htm">P-4A</a></th><td>Hourly real-time price, $/MWh</td><td>Settle the difference between the order and actual demand. We kept all 26 negative prices in 2018.</td></tr>
+        <tr><th scope="row"><a href="https://mis.nyiso.com/public/P-24Alist.htm">P-24A</a></th><td>Dispatch interval price, $/MWh</td><td>Independently reconstruct hourly prices and recover missing settlement records.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Wholesale prices quote one megawatt-hour. Household demand and rates use kilowatt-hours. We divide each wholesale price by 1,000 before combining it with a household quantity. Demand in kW is the average power over that interval.</p>
+  <p>Hourly integrated load for all 11 zones identifies the annual 2018 system peak at 16:00 on August 29. Zone J alone reached its high at 16:00 on September 6. We check delivered demand in both hours without assigning either an avoided capacity payment.</p>
+  <p>From January 2014 through November 2026 the Zone J calendar contains 113,208 hours, with one missing load value in 2016. Starting in 2017, we also aligned prices and congestion charges across all 11 NYISO zones for 86,904 hours. That history lets the purchasing model test whether conditions in connected zones help explain the gap between New York City’s two prices.</p>
+  <p class="source-note"><a href="../data/forecast_upgrade/coverage.csv">Annual coverage through October</a> · <a href="../data/gcp_review/coverage.json">November extension</a> · <a href="../data/multizone_nyiso/README.md">Zonal fields and timing</a></p>
+</section>
+
+<section data-search="" id="weather">
+  <h2>Weather available at the time of purchase</h2>
+  <p>Tomorrow’s temperature affects air conditioning, but a supplier placing an order today can only estimate it. We kept two weather histories. One records what forecasters issued. The other records what the stations later measured.</p>
+  <h3>Issued forecasts</h3>
+  <p>The Iowa Environmental Mesonet archives National Weather Service GFS Model Output Statistics (MOS). As a diagnostic, LaGuardia temperatures tracked the simulated homes’ outdoor temperatures more closely than JFK’s in 2018, with mean absolute errors of 0.86°C and 1.18°C respectively. We started with LaGuardia and added JFK to test whether a second station improved forecasts.</p>
+  <p>For each airport we selected the latest eligible forecast covering the entire delivery day. We interpolated temperature, dew point, wind and cloud cover between forecast times within that issue. If the newest issue lacked coverage, we stepped back to an earlier complete one.</p>
+  <h3>Station observations</h3>
+  <p>For the 2018 study we screened NOAA’s Integrated Surface Database for valid temperature and dew point pairs. We retained the latest valid report in each hour and flagged observations carried forward for up to three hours. That affected 20 hours at LaGuardia and 15 at JFK. The extended forecast study used earlier LaGuardia airport reports to measure recent forecast bias.</p>
+  <p class="source-note"><a href="https://mesonet.agron.iastate.edu/mos/">MOS archive</a> · <a href="https://www.ncei.noaa.gov/products/land-based-station/integrated-surface-database">NOAA observations</a> · <a href="../docs/weather-upgrade.md">Weather fields and checks</a></p>
+</section>
+
+<section data-search="" id="alignment">
+  <h2>How the hourly records fit together</h2>
+  <p>At 01:00 on November 4, 2018, the real-time price in New York was $22.84/MWh. An hour later the clock read 01:00 again, and the price was $16.19/MWh. A join on local date and hour alone would give each home two possible prices for the same reading.</p>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th scope="col">New York time</th><th scope="col">UTC start</th><th scope="col">Zone J load</th><th scope="col">Real-time price</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">01:00 EDT</th><td>05:00</td><td>4,264.8 MW</td><td>$22.84/MWh</td></tr>
+        <tr><th scope="row">01:00 EST</th><td>06:00</td><td>4,118.8 MW</td><td>$16.19/MWh</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <ol>
+    <li><strong>Locate each interval.</strong> ResStock labels quarter-hours at their end in fixed Eastern Standard Time. We subtracted 15 minutes, converted to UTC and summed four readings per building. NYISO’s hourly files already label the start of each hour in New York market time.</li>
+    <li><strong>Join by UTC start.</strong> Each building and hour matched one record of prices, regional demand and weather. The 100 homes contributed 3,504,000 quarter-hours and 876,000 hourly rows. Total energy was unchanged.</li>
+    <li><strong>Build the delivery day.</strong> We kept the local date and UTC offset for tariffs and bills. March 11 had 23 hours and November 4 had 25. The July–December replay therefore covers 4,417 hours in 184 days.</li>
+  </ol>
+  <p class="source-note"><a href="../data/processed/alignment.json">Join checks</a> · <a href="../data/processed/quality.json">Energy and coverage totals</a> · <a href="../data/processed/context.parquet">Hourly records (Parquet)</a></p>
+</section>
+
+<section data-search="" id="availability">
+  <h2>Late releases and missing prices</h2>
+  <p>An hour can match perfectly and still give a model information from the future. We found a P-7 archive member modified 63 days after its date. Using its original date alone would have admitted a later revision.</p>
+  <p>For the regional rerun we checked releases against <strong>04:00 New York time on the day before delivery</strong>. We interpreted NYISO archive timestamps in fixed EST, added 12 hours for P-7 files and allowed six hours after each weather forecast issue. Station observations had to precede the order by at least one hour. Archive timestamps approximate when final files became available. Earlier provisional releases may have existed.</p>
+  <p>The timing audit also treats the unzoned ZIP clocks as New York time without the 12-hour buffer. Across 1,795 dates the two conventions select the same P-7 at 04:00. The file that starts on delivery day becomes available later. The <a href="../outputs/validation/operator_scores.csv">forecast scores</a> record how often the buyer could see it by 08:15 and 16:00.</p>
+  <p>At 16:00 the supplier could use cleared day-ahead prices to set the next day’s retail rates. Actual demand and real-time prices entered the cost calculation after delivery.</p>
+  <h3>Recovering 456 hours in July 2026</h3>
+  <p>The monthly real-time archive held just 12 daily files. We reconstructed the missing Zone J prices from 9,138 dispatch intervals, weighting each price by the seconds it covered in a given hour. On the 288 hours with both sources, the largest discrepancy was half a cent per MWh. We kept the published values wherever available and flagged every repair. Gaps in the 11-zone model’s historical price inputs stayed marked as missing.</p>
+  <p class="source-note"><a href="../data/forecast_upgrade/july_dispatch_recovery.json">July recovery audit</a> · <a href="../docs/forecast-decisions.md">Operator release rules</a> · <a href="../data/gcp_review/README.md">November source files</a></p>
+</section>
+
+<section data-search="" id="meters">
+  <h2>Checks against measured residential demand</h2>
+  <p>Three independent sources let us test the models at scales ranging from one meter to a ZIP code. We kept their original populations separate. None of these households received an experimental rate from the project.</p>
+  <h3>Manhattan apartments</h3>
+  <p>Columbia’s MFRED study covers 390 apartments from 2019 through 2022. Privacy protections group them into 26 averages of 15 apartments. We differenced cumulative energy readings, multiplied by group size and checked the groups against the total for all 390 apartments. An hour required four valid quarters. In 2022, 7,712 hours also had the load history, weather and Zone J prices needed to compare hypothetical purchases. We attached published group averages for apartment size, room count and power use after scoring, so those details could explain differences without influencing the forecasts.</p>
+  <p>When we required recent observations from both LaGuardia and JFK we retained 7,328 hours in 2022. The <a href="../outputs/validation/measured/scores.csv">measured demand comparison</a> keeps a common sample within each test. Neither sample contains observed responses to the proposed rates.</p>
+  <h3>Individual meters in Los Alamos</h3>
+  <p>The Los Alamos Department of Public Utilities published individual meter readings for homes in New Mexico. We used the 2014–19 archive to compare forecasts at different group sizes. Of 128 sampled meters, 120 had at least 90% coverage in both 2014 and 2015, and 119 qualified for the 2018–19 test. We excluded readings without a time of day and removed clock-change dates because the source left the UTC offset unspecified. Los Alamos County Airport forecasts let us test how much weather helps as household variability averages out.</p>
+  <h3>Con Edison accounts by ZIP code</h3>
+  <p>We matched New York’s Utility Energy Registry to the NYC Health ZIP crosswalk, excluded suppressed values and rows with zero accounts, and divided monthly energy by residential account count. The source queries yielded no Con Edison records for January 2020 through June 2023. We left those months empty. The 173 eligible ZIPs supplied 4,146 test observations in 2024–25 and another 1,038 in January–June 2026.</p>
+  <p>In 2018, the sum of monthly means was 4,551 kWh per covered account, compared with 6,948 kWh per simulated dwelling. Account and dwelling boundaries differ. That gap is one reason we avoid multiplying a simulated household saving by the number of households in New York City.</p>
+  <p class="source-note"><a href="../docs/mfred.md">MFRED releases and screening</a> · <a href="https://doi.org/10.5061/dryad.m0cfxpp2c">Los Alamos meters</a> · <a href="../docs/losalamos-weather.md">Airport matching</a> · <a href="../docs/registry.md">Registry and crosswalk</a> · <a href="../docs/registry-2026.md">2026 ZIP results</a></p>
+</section>
+
+    <a class="button-red" href="methods.html">Follow the experiments <span aria-hidden="true">→</span></a>
+  </article>
+</div>
+</main>
+<footer id="site-footer"></footer>
+</body>
+</html>

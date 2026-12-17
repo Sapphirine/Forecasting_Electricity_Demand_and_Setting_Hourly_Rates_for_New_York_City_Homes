@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Interactive demo | NYC Grid</title>
+  <meta name="description" content="Replay New York City demand, prices and purchases by date. Test hourly rates, thermostat controls and household bills.">
+  <link rel="icon" href="assets/grid.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="lab.css">
+  <link rel="stylesheet" href="market.css">
+  <link rel="stylesheet" href="pricing.css">
+  <script defer src="data/sections.js"></script>
+  <script defer src="site.js"></script>
+  <script defer src="vendor/d3.min.js"></script>
+  <script defer src="assets.js"></script>
+  <script defer src="data/market-history.js"></script>
+  <script defer src="market.js"></script>
+  <script defer src="data/index.js"></script>
+  <script defer src="data/today2026.js"></script>
+  <script defer src="data/pricing.js"></script>
+  <script defer src="pricing.js"></script>
+  <script defer src="app.js"></script>
+  <script defer src="open-lab.js"></script>
+</head>
+<body data-page="demo">
+<header id="site-header"></header>
+<main id="main" tabindex="-1">
+<div class="frame demo-top">
+  <h1>Interactive demo</h1>
+  <p>Historical data through November 2026 &nbsp; / &nbsp; New York time</p>
+</div>
+<div class="demo-bar"><nav aria-label="Demo sections" class="frame demo-nav">
+  <a href="#marketExplorer" aria-label="NYC market"><span>NYC market</span><span>Market</span></a>
+  <a href="#pricing" aria-label="Order &amp; tariff"><span>Order &amp; tariff</span><span>Pricing</span></a>
+  <a href="#todaySection" aria-label="Demand shifts"><span>Demand shifts</span><span>Demand</span></a>
+  <a href="#marketStudy" aria-label="Forecast tests"><span>Forecast tests</span><span>Forecasts</span></a>
+  <a href="#waterfallSection" aria-label="Thermostats"><span>Thermostats</span><span>HVAC</span></a>
+  <a href="#householdSection" aria-label="Household bills"><span>Household bills</span><span>Bills</span></a>
+  <a href="#experiments" aria-label="Research lab"><span>Research lab</span><span>Research</span></a>
+</nav></div>
+<div class="frame replay">
+
+<section id="marketExplorer" data-search="NYC market dates, order strategy and 2026 savings" aria-labelledby="mx-title">
+  <div class="mx-heading">
+    <h2 id="mx-title">New York wholesale power</h2>
+    <span>NYISO Zone J &nbsp; | &nbsp; Jan 1, 2022 – Nov 30, 2026</span>
+  </div>
+  <p class="mx-intro">Compare wholesale costs for the same New York City demand. The reference order uses the latest archived NYISO P-7 available before 04:00 on the prior day. Savings are simulated at historical prices.</p>
+  <noscript>Enable JavaScript to explore the hourly market data.</noscript>
+  <div class="mx-controls">
+    <div>
+      <label for="mx-date">Delivery date</label>
+      <div class="mx-step">
+        <button id="mx-prev" type="button" aria-label="Previous day"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M11 2 5 8l6 6"/></svg></button>
+        <input id="mx-date" type="date" required min="2022-01-01" max="2026-11-30" value="2026-11-26">
+        <button id="mx-next" type="button" aria-label="Next day"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m5 2 6 6-6 6"/></svg></button>
+      </div>
+    </div>
+    <div>
+      <label for="mx-event">Key dates</label>
+      <select id="mx-event">
+        <option value="">Jump to a market event</option>
+        <option value="2026-11-30">Nov 30, 2026 · Last test day</option>
+        <option value="2026-11-26">Nov 26, 2026 · Thanksgiving</option>
+        <option value="2026-11-01">Nov 1, 2026 · 25-hour day</option>
+        <option value="2026-05-12" data-chart="prices">May 12, 2026 · Lowest real-time price</option>
+        <option value="2026-03-08">Mar 8, 2026 · 23-hour day</option>
+        <option value="2026-01-28" data-chart="prices">Jan 28, 2026 · Day-ahead price peak</option>
+        <option value="2025-07-30" data-chart="prices">Jul 30, 2025 · Real-time price peak</option>
+        <option value="2025-06-25">Jun 25, 2025 · Most energy used</option>
+        <option value="2022-12-24" data-chart="prices">Dec 24, 2022 · Widest price spread</option>
+        <option value="2022-08-09">Aug 9, 2022 · Peak hourly demand</option>
+      </select>
+    </div>
+    <div>
+      <label for="mx-order">Day-ahead order</label>
+      <select id="mx-order">
+        <option value="blend">Three-model blend</option>
+        <option value="neural_combined">Neural reference</option>
+        <option value="blend_single5">Blend + single-zone shift (±5%)</option>
+        <option value="blend_graph5">Blend + 11-zone shift (±5%)</option>
+      </select>
+    </div>
+    <div>
+      <span id="mx-period-label">Period</span>
+      <div class="mx-period" role="group" aria-labelledby="mx-period-label">
+        <button type="button" data-period="day" aria-pressed="true">Day</button>
+        <button type="button" data-period="ytd" aria-pressed="false">Year to date</button>
+      </div>
+    </div>
+  </div>
+  <p id="mx-message" role="status"></p>
+  <button type="button" id="mx-retry" hidden>Retry market data</button>
+  <div class="mx-result" aria-live="polite" aria-atomic="true">
+    <p id="mx-range"></p>
+    <dl class="mx-metrics">
+      <div><dt>Net savings vs. P-7</dt><dd id="mx-saved"></dd></div>
+      <div><dt>NYISO P-7 cost</dt><dd id="mx-baseline"></dd></div>
+      <div><dt>Selected order cost</dt><dd id="mx-cost"></dd></div>
+      <div><dt>Fees included</dt><dd id="mx-fees"></dd></div>
+      <div><dt>Peak demand</dt><dd id="mx-peak"></dd></div>
+    </dl>
+    <p id="mx-shift" hidden></p>
+  </div>
+  <div class="mx-toolbar">
+    <div role="group" aria-label="Chart series">
+      <button type="button" data-view="demand" aria-pressed="true">Demand<span> &amp; orders</span></button>
+      <button type="button" data-view="prices" aria-pressed="false">Prices</button>
+      <button type="button" data-view="savings" aria-pressed="false"><span>Cumulative </span>savings</button>
+    </div>
+    <button type="button" id="mx-export" aria-label="Download hourly data for this selection as CSV">
+      <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 1v11m-5-5 5 5 5-5M2 12v4h14v-4"/></svg>
+      <span>Download</span> CSV
+    </button>
+  </div>
+  <div class="mx-figure">
+    <div>
+      <div id="mx-legend"></div>
+      <div id="mx-plot" role="slider" aria-label="Inspect chart values" aria-valuemin="1" aria-describedby="mx-hint" tabindex="0"></div>
+    </div>
+    <div class="mx-tooltip">
+      <h3 id="mx-time"></h3>
+      <dl>
+        <div><dt id="mx-actual-label">Demand</dt><dd id="mx-actual"></dd></div>
+        <div><dt>NYISO P-7</dt><dd id="mx-p7"></dd></div>
+        <div><dt>Selected order</dt><dd id="mx-buy"></dd></div>
+        <div><dt>Day-ahead price</dt><dd id="mx-da"></dd></div>
+        <div><dt>Real-time price</dt><dd id="mx-rt"></dd></div>
+        <div><dt id="mx-slice-label">Hourly savings</dt><dd id="mx-slice"></dd></div>
+        <div><dt>Cumulative savings</dt><dd id="mx-cumulative"></dd></div>
+      </dl>
+      <button type="button" id="mx-drill" hidden>View this day →</button>
+    </div>
+  </div>
+  <p id="mx-hint"></p>
+  <section id="mx-comparison" aria-labelledby="mx-compare-title">
+    <div class="mx-compare-head">
+      <h3 id="mx-compare-title">Compare all four orders</h3>
+      <form id="mx-compare" aria-labelledby="mx-compare-title">
+        <label>Start date<input id="mx-start" type="date" required></label>
+        <label>End date<input id="mx-end" type="date" required></label>
+        <button type="submit">Compare</button>
+        <button type="button" id="mx-sync" disabled>Use chart dates</button>
+      </form>
+    </div>
+    <p id="mx-coverage" role="status"></p>
+    <table id="mx-orders" aria-labelledby="mx-compare-title" aria-describedby="mx-coverage mx-compare-note" hidden>
+      <thead><tr>
+        <th scope="col">Day-ahead order</th>
+        <th scope="col">Net savings vs. P-7</th>
+        <th scope="col">Vs. unshifted blend</th>
+        <th scope="col">Fees included</th>
+        <th scope="col">Worst day vs. P-7</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+    <p id="mx-compare-note" hidden>Positive savings mean lower cost after fees. The worst day has the lowest net savings against the eligible P-7 order.</p>
+  </section>
+  <div class="events">
+    <h3>Dates to replay</h3>
+    <ul>
+      <li><a href="demo.html?marketDate=2026-11-30&amp;period=ytd#marketExplorer">Jan 1 – Nov 30, 2026</a><span>Track cumulative savings through the last available day. Compare the orders after fees.</span></li>
+      <li><a href="demo.html?marketDate=2026-11-01#marketExplorer">Nov 1, 2026</a><span>The clock moves back. Inspect both 1 a.m. readings in the 25-hour day.</span></li>
+      <li><a href="demo.html?marketDate=2026-05-12&amp;chart=prices#marketExplorer">May 12, 2026</a><span>The real-time price falls to −$42.63/MWh. Look at what happens to a surplus.</span></li>
+      <li><a href="demo.html?marketDate=2025-07-30&amp;chart=prices#marketExplorer">Jul 30, 2025</a><span>The real-time price reaches $3,207.74/MWh. Compare it with the day-ahead price.</span></li>
+    </ul>
+  </div>
+  <details>
+    <summary>How we calculate wholesale savings</summary>
+    <p>The benchmark buys the quantity in the archived P-7 available before our 04:00 order. That file normally begins a day before the delivery date. Later forecasts appear separately in the forecast tests. The three-model blend combines the corrected P-7 forecast (40%), a local neural forecast (30%) and Chronos-2 (30%). The neural reference gives equal weight to the first two forecasts.</p>
+    <p>For each hour, the buyer pays the day-ahead price for the order and the real-time price for any shortfall. The buyer sells any surplus at the same real-time price. Subtracting the selected cost from the P-7 cost gives savings. A negative value means the selected order cost more. Each total is rounded independently to the nearest dollar.</p>
+    <p>Both shift rules move purchases between hours while keeping the blend’s daily energy fixed. Each hour stays within 5% of the blend. The $1 fee per MWh moved is split equally between the two hours. The order costs already include this fee.</p>
+    <p>These are historical simulations at observed Zone J prices. They measure wholesale costs for unchanged electricity use. They do not estimate household bill reductions or account for how changing a citywide order might affect prices. Archive timestamps approximate release. Apparent revisions can differ from what a trader saw. P-7 files named for the delivery day typically appear after the 05:00 day-ahead close. The models use the earlier file.</p>
+  </details>
+</section>
+
+
+<section id="pricing" class="replay-block" aria-labelledby="pc-title" data-search="Weather value, whole megawatts, bill caps and household price schedules">
+  <div class="section-heading">
+    <div>
+      <p class="eyebrow">Zone J prices &nbsp; / &nbsp; ResStock households &nbsp; / &nbsp; July–December 2018</p>
+      <h2 id="pc-title">Where does weather pay?</h2>
+      <p class="section-sub">Separate the morning purchase from the afternoon rate. Each run uses the same 184 delivery days and historical prices. Household demand and appliance shifts are modeled.</p>
+    </div>
+    <label>Household portfolio
+      <select id="pc-size">
+        <option value="100">100 homes</option>
+        <option value="1000">1,000 homes</option>
+        <option value="12854">12,854 homes</option>
+      </select>
+    </label>
+  </div>
+  <div id="pc-tabs" role="group" aria-label="Pricing comparisons">
+    <button type="button" data-compare="orders" aria-pressed="true">Order savings</button>
+    <button type="button" data-compare="tariffs" aria-pressed="false">Bills &amp; peaks</button>
+    <button type="button" data-compare="weight" aria-pressed="false">Peak penalty</button>
+  </div>
+  <div id="pc-orders">
+    <div class="pc-controls">
+      <label>Information available at 04:00
+        <select id="pc-model">
+          <option value="HW">Calendar and load → add weather</option>
+          <option value="PF">Include past weather → add issued guidance</option>
+        </select>
+      </label>
+      <label>How the supplier buys
+        <select id="pc-round">
+          <option value="fractional">Fractional allocation in a larger book</option>
+          <option value="whole">Standalone order · nearest whole MW</option>
+        </select>
+      </label>
+      <button type="button" id="pc-export"><svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 1v11m-5-5 5 5 5-5M2 12v4h14v-4"/></svg>Daily CSV</button>
+    </div>
+    <div id="pc-figures" class="pc-metrics" aria-live="polite"></div>
+    <div id="pc-order-panel" class="pc-columns">
+      <div>
+        <h3>Cumulative purchase savings</h3>
+        <p class="pc-sub">Signed dollars, delivery held fixed. The dotted line shows zero.</p>
+        <div id="pc-plot" role="slider" aria-valuemin="1" aria-valuemax="184" aria-label="Inspect daily purchase savings" tabindex="0"></div>
+        <p id="pc-cursor" aria-live="polite"></p>
+      </div>
+      <div class="pc-ledger">
+        <h3 id="pc-ledger-title"></h3>
+        <p class="pc-sub" id="pc-ledger-caption"></p>
+        <div id="pc-matrix"></div>
+        <p id="pc-explain"></p>
+      </div>
+    </div>
+    <details>
+      <summary>What the two decisions change</summary>
+      <p>The supplier commits a quantity before day-ahead prices are available. For fixed delivery, multiply the change in quantity in MWh by the real-time minus day-ahead price in dollars per MWh. Add the products across 4,417 hours. The whole-MW test rounds each hour’s order separately. It keeps deliveries fixed and does not reprice the tariff.</p>
+      <p>For fractional allocations, we also cross the two orders with the two demand estimates that guide the 16:00 price. The original rule checks predicted margin, so the order can affect the selected rate too. In that experiment residents can move an eligible request up to three hours earlier or later. The other two tabs permit only deferral.</p>
+      <p>Use the arrow keys on the chart to inspect individual days. The interval resamples consecutive 28-day blocks of the same six months. All three rosters overlap. The estimates describe this weather year and these decision rules.</p>
+    </details>
+  </div>
+  <div id="pc-tariffs" hidden>
+    <div class="pc-controls">
+      <label>Posted price
+        <select id="pc-rate"></select>
+      </label>
+      <label>Monthly allowance over flat
+        <select id="pc-cap">
+          <option value="0">0% · no increase</option>
+          <option value="2" selected>2% · study limit</option>
+          <option value="5">5% · wider allowance</option>
+          <option value="none">No credits</option>
+        </select>
+      </label>
+    </div>
+    <div id="pc-outcomes" class="pc-metrics" aria-live="polite"></div>
+    <div id="pc-bill-panel" class="pc-columns">
+      <div>
+        <h3>Who pays more than flat?</h3>
+        <p class="pc-sub">Each household contributes one bill per month.</p>
+        <div id="pc-incidence"></div>
+        <p id="pc-impact"></p>
+        <p id="pc-ceiling"></p>
+      </div>
+      <div class="pc-ledger">
+        <h3>Six-month supplier account</h3>
+        <div id="pc-money"></div>
+        <p class="pc-sub">Only wholesale energy costs and household energy charges enter this calculation.</p>
+      </div>
+    </div>
+    <details id="pc-incentives" hidden>
+      <summary>Would households still shift if they counted the monthly credit?</summary>
+      <p>Keep the posted prices, original reference and allowance above. A household can skip a delay when its likely savings after the credit no longer cover the inconvenience.</p>
+      <div id="pc-choice-table" aria-live="polite"></div>
+      <p><b>Gross</b> ignores credits when scheduling. <b>To date</b> applies the ceiling to the month so far, including the planned day. <b>Full month</b> uses future days as well. Only the last rule has hindsight.</p>
+      <p>Household gain adds up bill savings after credits, less the assumed cost of waiting. The comparison is with leaving appliances in place at the same hourly rates. A loss can occur even when the bill itself goes down. These responses are simulated.</p>
+      <div class="pc-sources"><a id="pc-choice-source" href="../outputs/validation/nested/100/rates/incentives.csv">Response rules (CSV)</a><a href="#comparisons/incentives">Compare price plans</a></div>
+    </details>
+    <div id="pc-recovery">
+      <h3>What would it take to break even?</h3>
+      <p class="pc-sub">A retrospective calculation. Keep the order and household schedules fixed, then add the same amount per kWh to every hourly rate. Compare two ways of crediting bills.</p>
+      <div class="pc-columns">
+        <div>
+          <label for="pc-reference">Rate and bill reference</label>
+          <select id="pc-reference">
+            <option value="reset">Break even · raise both</option>
+            <option value="fixed">Same rate rise · keep original bill reference</option>
+            <option value="prior">Use previous summer and fall as the reference</option>
+            <option value="actual">Use original rates and reference</option>
+          </select>
+          <div id="pc-receipts" aria-live="polite"></div>
+          <p id="pc-credit-note" class="pc-sub"></p>
+        </div>
+        <div class="pc-ledger">
+          <h3>Monthly energy margin</h3>
+          <div id="pc-months" aria-label="Margin by month in dollars"></div>
+          <p id="pc-month-note" class="pc-sub"></p>
+        </div>
+      </div>
+      <div class="pc-sources"><a id="pc-price-source" href="../outputs/validation/nested/100/rates/recovery_prices.csv">Reference prices (CSV)</a><a id="pc-month-source" href="../outputs/validation/nested/100/rates/recovery_months.csv">Monthly accounts (CSV)</a></div>
+    </div>
+    <details>
+      <summary>How to compare the prices</summary>
+      <p>All choices use the original weather order. The peak-aware and cost-only rates target flat receipts after forecast daily credits at 2%. The matched time-of-use and wholesale shapes use the same rate-spread limit and revenue target. The ordinary versions keep their development-period calibration. Each shared-capacity test holds the posted rate fixed and lets appliance requests compete for receiving space. Compare the same household scheduling rule across tariffs.</p>
+      <p>The recovery calculation changes only the price level. Households keep the same daily energy and respond to gross price differences. The posted price band rises with the rate level. The second option preserves the old reference only for calculating credits. The prior benchmark is 120% of the July–December 2017 mean day-ahead price. Only the break-even level uses future costs. It could not have been posted in advance.</p>
+      <p>The main account changes monthly credits while holding prices and schedules fixed. A separate household test lets credits change schedules for the four rates with matched receipts and reserved capacity. The revenue ceiling assumes everyone pays the full allowed amount. The most optimistic cost bound gives a planner perfect price foresight, unlimited receiving capacity and the freedom to reschedule all wet-appliance use anywhere in the same day.</p>
+    </details>
+  </div>
+  <div id="pc-weight" hidden>
+    <div class="pc-sweep">
+      <label for="pc-lambda">Peak penalty <output id="pc-weight-value"></output></label>
+      <input type="range" id="pc-lambda" min="0" max="8" value="4" step="1">
+      <p class="pc-sub">Nine tested penalties from $0 to $5 per kW of daily peak. Each day uses the lowest predicted cost plus peak penalty among feasible prices.</p>
+    </div>
+    <div class="pc-columns">
+      <div>
+        <h3>Peak reduction and procurement savings</h3>
+        <div id="pc-scatter" role="img"></div>
+        <p class="pc-sub">Select a point or move the slider to test a penalty. Red marks the selection. Overlapping results share a point.</p>
+      </div>
+      <div class="pc-ledger">
+        <h3>Compared with flat</h3>
+        <div id="pc-frontier" aria-live="polite"></div>
+        <p id="pc-rebound"></p>
+      </div>
+    </div>
+  </div>
+  <p class="pc-sources"><a href="../outputs/validation/bid_increments.csv">Order calculations (CSV)</a><a id="pc-source" href="../outputs/validation/nested/100/effects.csv">View results (CSV)</a><a href="methods.html#tariffs">Pricing methods →</a></p>
+</section>
+
+<section class="replay-block today-panel" id="todaySection" data-search="Shift demand after placing an order" aria-labelledby="todayTitle">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">Illustrative scenarios · Eight selected days in 2025 and 2026</p>
+        <h2 id="todayTitle">What if demand shifted after the order?</h2>
+        <p class="section-sub">The grid load and prices are historical. The graph trade comes from the <a href="#comparisons/graphCvar">earlier 15% cap study</a>. The participation control applies an assumed shift to demand, keeping the purchase fixed. The estimates cover wholesale costs only.</p>
+      </div>
+    </div>
+    <div class="today-controls">
+      <label>Historical New York City market day<select id="todayDay"></select></label>
+      <label>Assumed share of the full demand shift
+        <select id="todayAdoption">
+          <option value="0" selected>0% · historical load</option>
+          <option value="0.00378">0.378% · small shift</option>
+          <option value="0.10">10%</option>
+          <option value="0.25">25%</option>
+          <option value="0.50">50%</option>
+          <option value="1.00">100% · full assumed shift</option>
+        </select>
+      </label>
+    </div>
+    <div class="cards" id="todayKpis" aria-live="polite"></div>
+    <div class="charts today-charts">
+      <article>
+        <div class="panel-title"><h3>Historical load and modeled purchase</h3><span>MW · hourly</span></div>
+        <div class="legend" id="todayLoadChartLegend"></div>
+        <div class="chart" id="todayLoadChart"></div>
+      </article>
+      <article>
+        <div class="panel-title"><h3>Day-ahead and real-time prices</h3><span>$ / MWh</span></div>
+        <div class="legend" id="todayPriceChartLegend"></div>
+        <div class="chart" id="todayPriceChart"></div>
+      </article>
+    </div>
+    <div class="detail" id="todayDetail"></div>
+    <details>
+      <summary>How the scenario is calculated</summary>
+      <p>Each day uses one of three manually specified 24-hour profiles for summer, winter or mild weather. A full shift scales those profiles by 293.3, 330.4 or 95 MW. Daily energy stays constant. These assumptions are independent of the fitted household model.</p>
+      <p>The graph saving compares the archived graph order with its original forecast, charging $1 per MWh moved. The shift saving equals the sum of each hourly load reduction in MWh times that hour’s real-time price. Increasing demand in an hour adds cost. The day-ahead order and its fee stay fixed. <a href="../outputs/gcp_review/checks/demo_settlement.csv">Download all 48 scenarios (CSV)</a></p>
+    </details>
+  </section>
+
+<section class="replay-block waterfall-panel" id="marketStudy" data-search="Compare the November forecast test" aria-labelledby="gridTitle">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">NYISO Zone J · Google Cloud A100 replay</p>
+        <h2 id="gridTitle">Did the earlier results hold in November?</h2>
+        <p class="section-sub">We fixed the models before scoring November 2026. At 4 a.m. on the previous day, inputs were limited to files released by then, using archive timestamps to approximate availability.</p>
+      </div>
+      <div class="scale-toggle">
+        <label>Evaluation period
+          <select id="marketPeriod">
+            <option value="2026-Nov">November 2026 · new dates</option>
+            <option value="2026-Jan-Oct">January–October 2026</option>
+            <option value="historical">January 2022–October 2026</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <div class="market-results">
+      <article>
+        <h3>Hourly forecast error</h3>
+        <div id="marketErrors"></div>
+        <p class="section-sub">The two-model forecast equally weights corrected NYISO and local neural forecasts. The three-model blend uses 40% and 30% respectively, plus 30% Chronos-2.</p>
+        <a class="source" href="#comparisons/strictForecast">Explore all forecasts →</a>
+      </article>
+      <article>
+        <h3>Net savings from adjusting purchases</h3>
+        <div id="marketSavings"></div>
+        <p class="section-sub">Both models adjust the same three-model order by up to 5% per hour and preserve daily energy. Savings include a $1 fee per MWh moved. Negative values mean higher costs.</p>
+        <a class="source" href="#comparisons/strictPolicy">Compare fees and risk →</a>
+      </article>
+    </div>
+    <p class="detail" id="marketDetail" aria-live="polite"></p>
+  </section>
+
+<section class="replay-block waterfall-panel" id="waterfallSection" data-search="Smart thermostats and hourly rates" aria-labelledby="cohortTitle">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">ResStock simulation · July–December 2018 · 184 days</p>
+        <h2 id="cohortTitle">How much do hourly prices add?</h2>
+        <p class="section-sub">Start with a conventional thermostat and a flat price. Add smart control at that same price, then let the tariff change hourly. Each comparison holds purchases, weather and the 12,854 homes fixed.</p>
+      </div>
+      <a class="source" href="methods.html#thermostats">Controller assumptions →</a>
+    </div>
+    <div class="peak-panel">
+      <h3>Mean daily peak reduction</h3>
+      <div class="peak-key"><span>Smart thermostat alone</span><span>Added effect of hourly prices</span></div>
+      <div id="peakSplit"></div>
+    </div>
+    <p class="section-sub">The simulation uses the same smart controller for both prices. Equipment capacity includes a comfort-based design floor. Hourly pricing can raise a daily peak or shift demand onto the statewide peak hour.</p>
+    <div class="section-heading cost-heading">
+      <div>
+        <h3>Six-month energy accounts</h3>
+        <p class="section-sub">Monthly credits cap charges at 102% of each home’s bill under conventional flat control. Energy margin equals net household charges less wholesale cost.</p>
+      </div>
+      <div class="scale-toggle">
+        <label>Equipment
+          <select id="waterfallScale">
+            <option value="cooling">Original equipment</option>
+            <option value="upgrade12">Heat pumps</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <div class="waterfall-wrap" id="waterfallTable"></div>
+    <p class="section-sub" id="scaleNote" aria-live="polite"></p>
+  </section>
+
+<section class="replay-block" id="householdSection" data-search="Household bills, appliance schedules and rebates">
+  <p class="eyebrow">100 simulated homes · July–December 2018</p>
+  <h2>What changes on a household bill?</h2>
+  <p class="section-sub">This original scenario allows scheduled jobs to move earlier or later. Choose a date and compare the resulting bills. The pricing section above also tests delay-only schedules. The monthly bill includes any rebate due under the selected cap.</p>
+  <section class="controls-panel" aria-label="Scenario setup">
+    <section class="controls" aria-label="Replay controls">
+      <label>Weather category<select id="weatherClass"></select></label>
+      <label>Delivery date<select id="day"></select></label>
+      <label>Retail tariff<select id="policy"></select></label>
+      <label>Forecast inputs<select id="forecast"></select></label>
+      <label>Household group<select id="group"></select></label>
+      <label>Appliance response<select id="response"></select></label>
+      <label>Bill allowance<select id="allowance"></select></label>
+    </section>
+  </section>
+
+  <p id="status" role="status" aria-live="polite"></p>
+  <button id="day-retry" type="button" hidden>Retry delivery day</button>
+
+  <section id="content" hidden>
+    <section class="replay-block" aria-label="Key portfolio metrics">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow" id="daystamp" aria-live="polite"></p>
+          <h2>Daily results</h2>
+
+        </div>
+        <button id="download" type="button">Download hourly CSV ↓</button>
+      </div>
+      <div class="cards" id="kpis"></div>
+    </section>
+
+    <section class="replay-block" aria-label="Stage 1 and Stage 2 hourly charts">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">04:00 purchase · 16:00 rates</p>
+          <h2>Hourly household demand and retail prices</h2>
+          <p class="section-sub">Use a pointer or the arrow keys on either chart to compare the locked 4 a.m. wholesale purchase, household demand before and after shifting, and wholesale versus retail prices hour by hour.</p>
+        </div>
+      </div>
+      <div class="charts">
+        <article>
+          <div class="panel-title"><h3>Electricity demand</h3><span>kW · hourly mean</span></div>
+          <div class="legend" id="demandLegend"></div>
+          <div class="chart" id="demand"></div>
+        </article>
+        <article>
+          <div class="panel-title"><h3>Retail &amp; market prices</h3><span>¢ / kWh</span></div>
+          <div class="legend" id="priceLegend"></div>
+          <div class="chart" id="price"></div>
+        </article>
+      </div>
+      <div class="detail" id="detail"></div>
+    </section>
+
+    <section class="replay-block" aria-label="Paired model comparison">
+      <section class="comparison">
+        <div>
+          <p class="eyebrow">Paired day-level experiment</p>
+          <h2 id="pairTitle">What did weather change?</h2>
+          <p id="pairDescription">Both forecasts face the same delivery day, tariff rule and response assumptions. Differences below use weather minus history-only. Settlement and peak cover the whole portfolio.</p>
+        </div>
+        <div id="pair"></div>
+      </section>
+    </section>
+
+    <section class="replay-block" aria-label="Monthly bill protection">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow" id="monthstamp"></p>
+          <h2>Monthly bills and rebates</h2>
+          <p class="section-sub">Compare the monthly bill with and without the cap. Any rebate reduces the supplier’s revenue by the same amount.</p>
+        </div>
+      </div>
+      <div class="ledger"><div id="bills"></div><aside id="billNote"></aside></div>
+    </section>
+
+    <details>
+      <summary>Definitions and data sources</summary>
+      <p>Each ResStock profile represents one modeled New York City home. Under Stage 2 appliance shifting, families move flexible chores (laundry and dishwashers) within a 3-hour window toward cheaper hours, while the separate 12,854-home study also models indoor air and wall temperatures.</p>
+      <p>Wholesale day-ahead and real-time prices come from NYISO Zone J (New York City), both in the 2018 household cohort ledger and in the 2025–2026 historical scenarios above. The November test uses stricter archive availability rules than the earlier studies.</p>
+      <p>All charts use New York local time (America/New_York). On November 4, 2018 (fall daylight saving), the repeated 1 a.m. hour carries its UTC offset in the readout and CSV so all 25 hours are accounted for. Filtering to a single household group updates demand, shifting, and bills for that group, while wholesale power purchases stay locked at the full-portfolio level.</p>
+      <p><a href="../README.md">Project guide</a> · <a href="../deliverables/report.pdf">Technical report</a> · <a href="../outputs/policy/summary.csv">Experiment results (CSV)</a> · <a href="#comparisons">Explore all model experiments</a></p>
+    </details>
+  </section>
+</section>
+
+<section class="replay-block" id="experiments" data-search="Research lab and model comparisons">
+  <h2>Research lab</h2>
+  <span id="lab-state" role="status"></span>
+  <button type="button" id="lab-retry" hidden>Reload study tables</button>
+  <p class="section-sub">Inspect the uncertainty around a forecast, compare the studies or trace a bill back to its source records.</p>
+  <nav class="tabs" aria-label="Research experiments">
+    <button data-panel="forecasts" aria-pressed="true">Forecast intervals</button>
+    <button data-panel="challenge">Model tests</button>
+    <button data-panel="comparisons">Study comparisons</button>
+    <button data-panel="housing">Housing validation</button>
+    <button data-panel="hedges">Purchasing risk</button>
+    <button data-panel="replication">Years and households</button>
+    <button data-panel="transfer">900-home transfer</button>
+    <button data-panel="audit">Settlement audit</button>
+    <button data-panel="evidence">Study evidence</button>
+  </nav>
+
+  <p id="loadStatus" role="status"></p>
+
+  <section id="forecasts" class="research">
+    <div class="research-header">
+      <div><p class="eyebrow">Stage 1 · 100 NYC homes · July 16–December 31, 2018</p><h2>How wide is tomorrow’s demand interval?</h2></div>
+      <div class="selectors"><label>Model<select id="model"></select></label><label>Delivery day<select id="forecastDay"></select></label></div>
+    </div>
+    <p class="tab-guide">Use the same delivery day to compare the 80% prediction intervals from ridge regression and a temporal convolutional network. The first 15 days of July initialize the error distribution for the next 169 days.</p>
+    <div class="labgrid"><article><div class="legend"><b><i style="border-color:#182d38"></i>Baseline demand</b><b><i style="border-color:#b92f45"></i>Point forecast</b><b><i style="border:5px solid #c7dded"></i>Nominal 80% interval</b></div><div id="intervalChart"></div><p class="subnote">Local delivery hour · kWh per one-hour interval</p></article><aside id="forecastStats" class="stats"></aside></div>
+    <p class="method">Interval widths use errors from previously completed delivery days. Coverage counts how often baseline demand falls inside the interval. A lower interval score rewards narrow intervals and penalizes misses. <a href="../outputs/temporal/metrics.csv">Model scores</a></p>
+  </section>
+
+  <section id="challenge" class="research" hidden>
+    <div class="research-header">
+      <div><p class="eyebrow">Stage 1, Stage 2 &amp; System Scale · Controlled benchmarks</p><h2>Which improvements held up?</h2></div>
+      <div class="selectors"><label>Experiment<select id="challengeStudy"></select></label><label>Test period<select id="challengeYear"></select></label></div>
+    </div>
+    <p class="tab-guide">These archived experiments use their original cutoffs and test periods. See <a class="bp-jump" href="#comparisons/strictForecast">November forecasts</a> and <a class="bp-jump" href="#comparisons/strictPolicy">November purchases</a> for the retrained models with stricter publication timing.</p>
+    <div class="arch-detail-grid" id="challengeArchBox"></div>
+    <div class="labgrid"><article><h3 id="challengeTitle"></h3><div id="challengeResults"></div></article><aside id="challengeStats" class="stats"></aside></div>
+    <p class="method" id="challengeDetail"></p>
+    <p class="method"><a href="../docs/model-comparisons.md">Methods, benchmarks and settlement results</a> · <a href="demo.html?policy=risk1_price&amp;date=2018-09-24#householdSection">Replay the revised September 24 tariff</a> · <a href="../docs/domain-sensitivities.md">Purchasing, rate and cooling assumptions</a> · <a href="../docs/partition-benchmark.md">Spark and Arrow benchmark</a></p>
+  </section>
+
+  <section id="comparisons" class="research" hidden>
+    <div class="research-header">
+      <div><p class="eyebrow" id="comparisonScope">Pricing, forecasting and computing performance</p><h2>Study comparisons</h2></div>
+      <div class="selectors"><label>Study<select id="comparisonStudy"></select></label></div>
+    </div>
+    <p class="tab-guide">Choose a study, period and measure where available. Each chart links to the source table. Whiskers show 95% intervals when the experiment provides them.</p>
+    <article class="comparison-card">
+      <h3 id="comparisonTitle"></h3><p id="comparisonDesign" class="method"></p>
+      <div class="arch-detail-grid" id="comparisonArchBox"></div>
+      <div id="comparisonFilters" class="comparison-controls"></div>
+      <div class="comparison-controls"><label>Measure<select id="comparisonMetric"></select></label></div>
+      <figure><div id="comparisonChart"></div><figcaption class="subnote" id="comparisonNote"></figcaption></figure>
+      <a id="comparisonSource">Download chart data (CSV)</a><span id="comparisonOtherSources"></span>
+    </article>
+    <p class="method"><a href="#comparisons/graphCvar">Decision-focused Zone J purchases</a> · <a href="#comparisons/thermal">Intra-day thermal control</a> · <a href="#comparisons/jointTariffs">Joint HVAC &amp; appliance tariffs (12,854 homes)</a></p>
+    <details id="comparisonTables" class="comparison-card"><summary>Explore the study tables</summary>
+      <div class="comparison-controls"><label>Result table<select id="resultTable"></select></label><label>Find rows<input type="search" id="resultSearch"></label></div>
+      <div id="resultRows" tabindex="0" role="region" aria-label="Scrollable result table"></div>
+      <div class="comparison-paging"><button id="resultPrevious" type="button">Previous</button><span id="resultCount" role="status"></span><button id="resultNext" type="button">Next</button><a id="resultSource">Download table (CSV)</a></div>
+    </details>
+  </section>
+
+  <section id="housing" class="research" hidden>
+    <div class="research-header">
+      <div><p class="eyebrow">Stage 1 &amp; Stage 2 · Cross-dataset housing validation</p><h2>What travels across households and years?</h2></div>
+      <div class="selectors"><label>Study<select id="housingStudy"></select></label></div>
+    </div>
+    <p class="tab-guide">Compare the Manhattan apartment meters, individual New Mexico meters and simulated New York homes. The sample and measurement unit change with the study.</p>
+    <div class="labgrid"><article><h3 id="housingTitle"></h3><div id="housingTable"></div><p class="subnote" id="housingUnits"></p></article><aside class="stats" id="housingStats"></aside></div>
+    <p class="method" id="housingDetail"></p><p class="method"><a id="housingSource">Study design and data</a> · <a id="housingScores">Download scores</a><span id="housingOtherFiles"></span> · <a href="../docs/housing-validation.md">Compare housing studies</a></p>
+  </section>
+
+  <section id="hedges" class="research" hidden>
+    <div class="research-header">
+      <div><p class="eyebrow">Stage 1 · 100 homes · 169 matched days (July 16–December 31, 2018)</p><h2>What does a larger purchase protect?</h2></div>
+      <div class="selectors"><label>Forecast inputs<select id="arm"><option value="weather">With weather</option><option value="no_weather">History only</option></select></label><label>Purchase rule<select id="rule"></select></label></div>
+    </div>
+    <p class="tab-guide">Each dot sets the purchase using a different percentile of earlier forecast errors. Buying more day-ahead can reduce exposure to real-time prices on costly days.</p>
+    <div class="labgrid"><article><div id="riskChart"></div><p class="subnote">Each point is a predeclared quantity rule. Select a point to inspect it.</p></article><aside class="stats" id="riskStats"></aside></div>
+    <p class="method">Quantiles adjust purchases using earlier signed demand errors, capped at ±15% of the point forecast. All rules face the same baseline load and wholesale prices. Expected shortfall averages the most expensive 5% of days, using fractional weight at the boundary. The dollar interval compares mean daily cost with the point purchase by resampling weeks. <a href="../outputs/hedging/frontier.csv">Risk and cost table</a></p>
+  </section>
+
+  <section id="replication" class="research" hidden>
+    <div class="research-header">
+      <div><p class="eyebrow">Stage 1 generalization · Independent tests in space and time</p><h2>Does the forecast hold up?</h2></div>
+      <div class="selectors"><label>Study<select id="study"><option value="homes">Matched homes · two weather years</option><option value="grid">Measured NYC grid · four test years</option><option value="full">All eligible NYC models · 2018</option><option value="monthly">Residential utility accounts · monthly</option></select></label><label>Test period<select id="studyYear"></select></label></div>
+    </div>
+    <p class="tab-guide">Change the test year or household sample. The independent grid tests cover 2022–25, while the utility comparison uses monthly household consumption.</p>
+    <div class="labgrid"><article><h3 id="repMetric"></h3><div id="repBars" class="rep-bars"></div><p class="subnote" id="repUnit"></p></article><aside id="repStats" class="stats"></aside></div><p id="repDetail" class="method"></p><p class="method"><a href="../docs/multiyear.md">Two hourly backtests</a> · <a href="../docs/citywide.md">Full residential cohort</a> · <a href="../docs/registry.md">Monthly utility coverage</a> · <a href="../docs/literature.md">Comparable studies</a></p>
+  </section>
+
+  <section id="transfer" class="research" hidden>
+    <div class="research-header">
+      <div><p class="eyebrow">Stage 2 generalization · 900 unseen NYC homes · July–December 2018</p><h2>Does the policy travel to different households?</h2></div>
+    </div>
+    <p class="tab-guide">We applied the prices chosen for 100 homes to another 900 homes. We scaled the purchase using January–June consumption and kept the pricing rule fixed.</p>
+    <div class="labgrid"><article id="transferTable"></article><aside class="stats" id="transferStats"></aside></div><p class="method">The 900 dwellings share no IDs with the original 100. They receive the original tariffs. Purchases are multiplied by a pre-test consumption ratio. The two cohorts share test dates and wholesale prices, so much of the purchasing advantage transfers algebraically. Household demand and bills are evaluated on the new profiles. <a href="../outputs/transfer/summary.csv">Cohort results</a></p>
+  </section>
+
+  <section id="audit" class="research" hidden>
+    <div class="research-header">
+      <div><p class="eyebrow">System data layer · Event-time SQLite stream &amp; RDF provenance</p><h2>Trace a purchase to its ledger</h2></div>
+      <div class="selectors"><label>Forecast inputs<select id="auditArm"><option value="weather">With weather</option><option value="no_weather">History only</option></select></label><label>Delivery day<select id="auditDay"></select></label></div>
+    </div>
+    <p class="tab-guide">Trace one delivery day through weather, purchases, prices and meter readings. The stream test checks duplicate messages, interrupted processing and late meter corrections.</p>
+    <div id="lineage" class="steps"></div><div class="labgrid"><article><h3 id="revisionTitle">Monthly ledger revisions</h3><div id="revisionTable"></div></article><aside class="stats" id="streamStats"></aside></div><p class="method">The fault experiment sends a July meter correction and a price correction after the two-hour watermark. Each correction creates a new ledger version. Duplicate and stale messages leave the ledger unchanged. The decision path is the result of a SPARQL query over the exported graph. <a href="../outputs/stream/lineage.csv">Query results</a> · <a href="../outputs/stream/provenance.ttl.gz">RDF graph</a> · <a href="../outputs/stream/fault_trace.csv">Fault trace</a></p>
+  </section>
+
+  <section id="evidence" class="research" hidden>
+    <div class="research-header">
+      <div><p class="eyebrow">Reproducibility &amp; GPU verification · 62 SHA-256 hashed result cards</p><h2>Inspect the numbers behind a claim</h2></div>
+    </div>
+    <p class="tab-guide">Choose a question to see the recorded answer and its underlying source files. The offline version includes all 62 evidence records.</p>
+    <div class="evidence-controls"><label>Archived evidence scope<select id="evidenceScope"><option value="all">All evaluated studies</option><option value="benchmark">Forecast and settlement benchmark</option><option value="housing">Housing validation</option><option value="release">Cloud benchmarks and joint tariffs</option></select></label><label>Study question<select id="card"></select></label><form id="freeForm" hidden><label for="question">Ask the local evidence service</label><div><input id="question" maxlength="500" required placeholder="How much did purchasing cost?"><button>Find evidence</button></div></form></div><article id="answer" class="evidence-card" aria-live="polite"></article><p class="method">Each answer is built from recorded results and links to the files used. To ask a new question, launch the included local retrieval or Qwen service. The evaluated questions and errors are available for inspection. <a href="../docs/evidence.md">Local setup</a> · <a href="../outputs/evidence/interactive/comparisons.csv">All-studies evaluation</a> · <a href="../outputs/evidence/questions.csv">Original benchmark</a></p>
+  </section>
+  <p class="method">See <a href="methods.html">Methods</a> for the test sequence and <a href="technology.html">Technology</a> for model training and cloud resources.</p>
+</section>
+<details id="course">
+  <summary>Related projects from Columbia’s course archive</summary>
+  <p>The customer bill calculator in <a href="https://www.graphen.ai/course/bigdata/reports/201412-75.pdf">Manage Energy Consumption by Smart Meters</a> (2014) inspired the household replay. The 2023 <a href="https://www.graphen.ai/course/bigdata/slides/202312-12.pdf">Electricity Price Forecasting</a> project paired market and weather data. Here you can inspect those market prices alongside the order they would have settled.</p>
+  <p>The companion course’s <a href="https://www.graphen.ai/course/bigdata/reports/202205-7.pdf">Power Flow Optimization</a> dashboard (2022) let users vary grid conditions. The demand-shift experiment uses a similar format to show how changing consumption affects an order already placed.</p>
+  <a href="https://www.ee.columbia.edu/~cylin/course/bigdata/projects/">Browse the course archive</a>
+</details>
+</div>
+</main>
+<footer id="site-footer"></footer>
+</body>
+</html>

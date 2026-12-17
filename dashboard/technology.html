@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Technology | NYC Grid</title>
+  <meta name="description" content="How we processed 450 million quarter-hour readings, trained the models on CPUs and GPUs, and checked every purchase against the original market records.">
+  <link rel="icon" href="assets/grid.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="data/sections.js"></script>
+  <script defer src="site.js"></script>
+</head>
+<body data-page="technology">
+<header id="site-header"></header>
+<main id="main" tabindex="-1">
+<div class="frame article-head">
+  <p class="category">NYC Grid &nbsp; / &nbsp; System design</p>
+  <h1>Technology</h1>
+  <p>How we processed 450 million quarter-hour readings, trained the models on CPUs and GPUs, and checked every purchase against the original market records.</p>
+</div>
+<div class="frame article-layout">
+  <nav class="contents" aria-label="On this page">
+    <h2>On this page</h2>
+      <a href="#architecture">Data processing</a>
+      <a href="#learning">Demand models</a>
+      <a href="#purchases">Wholesale settlement</a>
+      <a href="#control">Household controls</a>
+      <a href="#hardware">Cloud and GPU tests</a>
+      <a href="#verification">Independent checks</a>
+      <a href="#browser">Browser and exports</a>
+  </nav>
+  <article class="prose">
+<section data-search="" id="architecture">
+  <h2>From source files to hourly records</h2>
+  <p>A single simulated home produces 35,040 readings in a year. The full New York sample produces 450,404,160. The first engineering task was to make it possible to inspect a single hour without reading every building file again.</p>
+  <ol>
+    <li><strong>Record the source.</strong> Python saves the source URL, retrieval time, size and SHA-256 checksum for each of the 141 files in the original study. A rebuild can detect when a publisher has replaced an archive.</li>
+    <li><strong>Align the readings.</strong> pandas converts each clock to UTC, checks for duplicate keys and joins each household hour to its market and weather record. A separate release time determines whether the forecast can use a value.</li>
+    <li><strong>Store by delivery month.</strong> PyArrow writes column-oriented Parquet files in folders keyed by source, local year and month. A July query can skip the other 11 months and read just the time and energy columns.</li>
+    <li><strong>Check the result.</strong> Arrow, Spark SQL and CUDA each sum energy in integer watt-hours. Every hour must match an independently computed total for both baseline and flexible load. This catches dropped records and avoids small differences caused by adding decimal values in different orders.</li>
+  </ol>
+  <p class="source-note"><a href="../data/processed/source_manifest.csv">Original file inventory</a> · <a href="../src/ingest.py">Ingestion code</a> · <a href="../src/panel_audit.py">Independent totals</a> · <a href="../requirements/validation.txt">Replay dependencies</a></p>
+</section>
+
+<section data-search="" id="learning">
+  <h2>Forecasting demand</h2>
+  <h3>Households</h3>
+  <p>scikit-learn fits two kinds of model on the same historical readings. Ridge regression limits the size of its coefficients, which helps when weather and recent demand move together. Gradient-boosted trees can learn sharp thresholds, such as the point at which many homes start cooling. Repeating last week’s demand supplies a reference for both.</p>
+  <p>For the original 100 homes, January through April 2018 supplied training examples and May through June supplied model selection data. The chosen ridge model refit weekly over 27 expanding windows. Only completed readings could enter the next fit. We evaluated all candidates on the same delivery hours.</p>
+  <h3>Zone J</h3>
+  <p>The local model combines a ridge and tree forecast with a PyTorch network. Its two hidden layers, with 64 and 32 units, estimate how far demand will depart from the median for that hour over the previous four weeks. The regional comparison also includes the NYISO forecast corrected for recent errors.</p>
+  <p>For the Google Cloud rerun, we fine-tuned Amazon’s Chronos-2 time-series model on 1,437 pre-2018 purchase dates. It reads a 512-hour history and predicts 48 hours, enough to reach the end of the next delivery day from the 04:00 order. We withheld late readings from that history at 1,790 of 1,795 test decisions.</p>
+  <details>
+    <summary>Training settings and uncertainty</summary>
+    <p>The forecast job used PyTorch 2.8, Chronos Forecasting 2.3.2 and a fixed checkpoint. It updated all Chronos-2 weights for 200 steps in batches of 64 with bfloat16 arithmetic. The checkpoint history does not establish whether its original pretraining included overlapping data.</p>
+    <p>We fixed the three forecast weights before scoring November 2026. Corrected NYISO received 40%, the local model 30% and Chronos-2 30%. To estimate uncertainty we sampled seven-day blocks 4,000 times, keeping each pair of forecasts on the same dates. These intervals describe variation across dates with the fitted models held fixed.</p>
+  </details>
+  <p class="source-note"><a href="../src/forecast.py">Household forecast</a> · <a href="../scripts/gcp_review/forecast.py">Regional training code</a> · <a href="../outputs/gcp_review/forecasts/receipt.json">Versions and checkpoint hashes</a> · <a href="../outputs/gcp_review/forecasts/scores.csv">Measured errors</a></p>
+</section>
+
+<section data-search="" id="purchases">
+  <h2>Wholesale orders and settlement</h2>
+  <p>A forecast estimates how much electricity customers will use. A separate model decides when the supplier should buy it. The cost of underestimating demand can be particularly high in hours when real-time prices jump.</p>
+  <p>In an earlier comparison we trained one purchasing model on Zone J and another on all 11 New York zones, using the same 1,095 eligible days. The graph model reads a week of hourly history. Temporal convolutions extract patterns from the preceding 168 hours, then four attention heads weight information from connected zones. The training objective accounts for average cost and the mean loss on the worst 5% of days.</p>
+  <p>The revised comparison uses the same neural network twice. One version masks the extra zones. Both use the same set of 1,095 training days, the same three random seeds and the same target. The buyer draws its price features from the last 56 complete days for which all required prices were available. A separate optimizer uses those days as price scenarios in a linear program.</p>
+  <p>After the model proposes hourly changes, a constraint keeps total daily MWh constant and caps the change in each hour. The matched comparison used a 5% cap. Moving 1 MWh from one hour to another costs $1, charged once per transfer. The check covers both 23-hour and 25-hour days.</p>
+  <h3>How an order becomes a cost</h3>
+  <p>For each hour we multiply the order by the day-ahead price, then multiply the difference between actual demand and the order by the real-time price. For example, an order of 100 MWh at $40/MWh costs $4,000. If demand reaches 105 MWh and the real-time price is $70/MWh, the extra 5 MWh cost $350. The hourly total is $4,350 before fees.</p>
+  <p class="source-note"><a href="../scripts/gcp_review/purchase.py">Earlier purchase models</a> · <a href="../src/regional_controls.py">Matched buyers</a> · <a href="../outputs/gcp_review/checks/cap.csv">Order limits and energy checks</a> · <a href="../outputs/gcp_review/policy/daily.csv">Daily settlements</a></p>
+</section>
+
+<section data-search="" id="control">
+  <h2>Appliance schedules and thermostat control</h2>
+  <p>At 16:00 the simulated supplier already holds its purchase. To evaluate a proposed retail price, the software must estimate how households will respond, then calculate the cost of serving the revised demand.</p>
+  <h3>Moving appliance use</h3>
+  <p>In the original experiment 64 of 100 households participate. Each can shift up to 75% of eligible appliance energy by at most three hours within the day. A scheduling algorithm ranks destinations by price plus a charge for moving equipment use earlier or later. It reserves capacity in each destination hour so that several appliances cannot claim the same space.</p>
+  <p>With those reservations, the solver can fill the cheapest available hours first. We verified that shortcut against the HiGHS linear programming solver in SciPy. NumPy and CUDA then evaluated many homes under the same candidate rates in parallel batches.</p>
+  <p>Those reservations leave some useful space idle. As a check we also solved one joint flow problem per home with shared limits at receiving hours. A separate restriction prevents a job from moving before it arrives. Comparing the two shows how the scheduling assumption affects the apparent value of a rate.</p>
+  <h3>Carrying heat through the day</h3>
+  <p>A building retains heat after equipment switches off. The thermal model tracks both indoor air temperature and heat stored in the building fabric. Two thermal resistances govern heat flow and two heat capacities govern how quickly temperatures change. May readings supplied the calibration data.</p>
+  <p>A finite-horizon linear quadratic controller works backward through the posted hours to compute a feedback rule. It updates the action from the current state and clips that action to operating limits. This approximate controller can violate the comfort band when equipment is too small.</p>
+  <p>The supplier uses PyTorch to estimate how a proposed price affects schedules, daily peaks and sudden increases in demand. A final replay uses the saved prices, recorded outdoor weather and discrete scheduling decisions. In both equipment scenarios the assumed capacity floor exceeded the fitted rating of every active home.</p>
+  <p>The coldest conditions are a limitation. May supplied no subzero temperatures, so winter heat-pump efficiency depends on extrapolation. The January peak also precedes calibration and falls outside the July–December control test.</p>
+  <p class="source-note"><a href="../src/pricing.py">Scheduling and solver checks</a> · <a href="../src/physical_thermal_mpc.py">Thermal equations</a> · <a href="../src/thermal_responses.py">Bill and response checks</a></p>
+</section>
+
+<section data-search="" id="hardware">
+  <h2>What the hardware changed</h2>
+  <p>The annual panel contains 112,601,040 household hours. To stress the system, we repeated rows to represent 250,000 profiles and 2.19 billion hours of work. Only 12,854 distinct homes contribute evidence about demand. For every timing trial, the hourly watt-hour totals must agree with independent sums.</p>
+  <h3>Reading a month or a year</h3>
+  <p>Three eight-vCPU Dataproc workers ran Spark with Parquet filter pushdown enabled. We timed Cloud Storage and the cluster’s Hadoop file system separately. The first July query selects a month directory. The second selects the same hours by timestamp. On the Vertex AI host we compared multithreaded Arrow with a CUDA path reading local files.</p>
+  <div class="table-scroll"><table>
+    <caption>Warm median of three measured scans after the first, 250,000 profiles</caption>
+    <thead><tr><th>Engine and storage</th><th>July folder</th><th>July time filter</th><th>Year</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Spark · Cloud Storage</th><td>12.72 s</td><td>23.69 s</td><td>57.47 s</td></tr>
+      <tr><th scope="row">Spark · HDFS</th><td>5.42 s</td><td>14.05 s</td><td>51.81 s</td></tr>
+      <tr><th scope="row">Arrow · local</th><td>10.64 s</td><td>10.49 s</td><td>117.62 s</td></tr>
+      <tr><th scope="row">CUDA · local</th><td>5.32 s</td><td>5.47 s</td><td>60.52 s</td></tr>
+    </tbody>
+  </table></div>
+  <p>The Spark trial measures a cluster. The local trials share one A100 host, include Parquet decoding and exclude the initial copy from storage. An earlier BigQuery experiment used managed capacity and different storage. These timings cannot establish an overall hardware ranking.</p>
+  <h3>Evaluating 248 million schedules</h3>
+  <p>The solver tested 105 candidate schedules on 184 days for 12,854 homes. At 1,536 homes per batch, NumPy took 42.55 seconds and the A100 path took 6.41 seconds. At 12,854 per batch, NumPy took 56.63 seconds and the A100 path took 5.73 seconds. The timings include preparation and both paths evaluate the same schedules.</p>
+  <details>
+    <summary>Why computation time is only part of the cost</summary>
+    <p>At the larger batch size, the median GPU calculation took 0.43 seconds. Setup alone took 3.80 seconds. Filtering columns, staging data, constructing candidate rates and checking the totals can matter more than faster arithmetic. Running the pilot before scaling caught differences in the scope of earlier timings.</p>
+  </details>
+  <p class="source-note"><a href="demo.html#comparisons/matchedSpark">Spark filters</a> · <a href="demo.html#comparisons/matchedScan">Local scans</a> · <a href="demo.html#comparisons/matchedCUDA">Schedule timings</a> · <a href="../outputs/gpu_benchmark/gcp_cloud/cloud_engine_summary.csv">Earlier cloud timings</a></p>
+</section>
+
+<section data-search="" id="verification">
+  <h2>Replaying the results independently</h2>
+  <p>Four earlier Vertex AI jobs used NVIDIA A100 GPUs with 40 GB of memory. One refit the demand models, one tested purchasing policies, and two tested what happens when the thermostat objective includes the transition at midnight. Their recorded runtimes sum to 17 minutes 39 seconds. Some jobs overlapped, and the total excludes time in the queue.</p>
+  <p>After verifying the downloads by checksum, we recomputed 78,144 forecast hours and 14,360 daily purchase settlements. A CPU replay applied the saved prices to both equipment portfolios and rebuilt the household bills. It checks the consequences of the optimized prices without training the models again.</p>
+  <p>The new A100 runs used two short thermal pilots, three full thermal runs and a pilot and full timing run. A tiny cooling control value near zero changed the active branch on CPU. After defining the idle case explicitly we repeated the affected days, reran the cooling study and checked the full hourly trajectory and household bills on CPU. Both the first and revised receipts accompany the code.</p>
+  <h3>What happens if a meter reading changes?</h3>
+  <p>The streaming test sends purchases, tariffs, readings and prices through a local event journal. SQLite commits a byte offset, running hash and the changed state every 32 messages. It references immutable meter payloads by digest. A duplicate leaves the bill unchanged. A late correction reopens the affected month and preserves the earlier version.</p>
+  <p>We interrupted the process after message 1,703. On restart it resumed at the last committed position, 1,696, and produced the same financial results as the uninterrupted run. RDF records connect decisions to hourly settlements, bill versions and corrections. SPARQL queries follow those links back to the source files.</p>
+  <p class="source-note"><a href="../outputs/gcp_review/checks/jobs.csv">Vertex job durations</a> · <a href="../docs/gcp-review.md">Verification results</a> · <a href="../docs/stream-provenance.md">Recovery tests</a> · <a href="../docs/reproduction.md">Local replay instructions</a></p>
+</section>
+
+<section data-search="" id="browser">
+  <h2>What runs in the browser</h2>
+  <p>Python packages results for offline use. The demo starts with one year of Zone J data and loads earlier years only on request. The research lab has a separate bundle. The pricing comparison reads the three household rosters, shows the effect of rounding orders and exports all 184 daily savings. Selecting a household date loads its hourly records, and D3.js 7.9 draws the demand and price curves as scalable vector graphics. The browser can compare tariffs and export the selected day without a cloud account or a running Python process.</p>
+  <p>The market explorer reads an hourly table of Zone J load, prices, public forecasts and four candidate orders for 1,795 days. JavaScript calculates the purchase cost and real-time settlement for each hour. It groups those hours by New York delivery date for a year-to-date view, including all 23 or 25 hours on days when the clocks change. The CSV download keeps every hour and its UTC timestamp.</p>
+  <p>The eight featured market dates use archived orders and explicitly assumed shifts in consumption. Once the purchase is fixed, the change in load settles at the real-time price. We checked six participation settings on each date against an independent calculation. The separate November forecast test used newly fitted models.</p>
+  <details>
+    <summary>Optional search across the project evidence</summary>
+    <p>A separate experiment mapped 185 held-out questions to 62 records tied to source rows and checksums. The task was to select the right record or decline an unsupported question. On a Colab L4, the BGE ranking model got 139 cases right. A Qwen2.5-7B verifier raised that count to 161 when called on every question and 154 when called only 88 times. This benchmark runs separately from the charts and financial calculations.</p>
+  </details>
+  <p>The local question service is optional. It restricts the files available to the browser, limits request sizes and accepts questions only from its own origin. The archived answers refer to the original experiments. The newer comparisons link directly to their data.</p>
+  <p class="source-note"><a href="demo.html">Interactive demo</a> · <a href="../outputs/gcp_review/checks/demo_settlement.csv">48 settlement checks</a> · <a href="../docs/evidence.md">Evidence search benchmark</a></p>
+</section>
+
+    <a class="button-red" href="demo.html">Open the interactive demo <span aria-hidden="true">→</span></a>
+  </article>
+</div>
+</main>
+<footer id="site-footer"></footer>
+</body>
+</html>
