@@ -47,7 +47,7 @@ TEAL, RED, AMBER = "007761", "B92F45", "A95700"
 PAPER, WHITE, LINE, MUTED = "F2F6FA", "FFFFFF", "CDDAE6", "4A647B"
 PALE, COOL, SLATE, SKY = "E4F5F1", "E5F1FD", "809AB2", "ACDFF6"
 FACES = {False: "SourceSans3-Regular", True: "SourceSans3-Bold"}
-STAMP = (2026, 12, 16, 0, 0, 0)
+STAMP = (2026, 12, 17, 0, 0, 0)
 
 
 def csv(name, index=None):
@@ -172,7 +172,7 @@ def normalized_package(data):
             elif name == "docProps/core.xml":
                 payload = re.sub(
                     rb"\d\d\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ",
-                    b"2026-12-16T00:00:00Z",
+                    b"2026-12-17T00:00:00Z",
                     payload,
                 )
             elif name.startswith("ppt/theme/theme") and name.endswith(".xml"):
@@ -207,6 +207,14 @@ class Deck:
             "America/New_York"
         )
         self.profiles = len(pd.read_csv(ROOT / "data/citywide/cohort.csv"))
+        self.paired = csv("paired_years/forecast_summary", "cohort").loc[
+            ["first 250 homes", "other 250 homes"]
+        ]
+        self.retail = (
+            csv("paired_years/retail_summary")
+            .query("period == 'all'")
+            .set_index("reference")
+        )
 
     def new(self, title, bg=WHITE):
         if self.slide is not None:
@@ -561,14 +569,15 @@ def cover(d):
         w=574,
     )
     d.line(37, 245, 579, 245, "35526B")
-    d.text(37, 270, "GOAL & NOVELTY", 15, CYAN, True)
+    d.text(37, 270, "DEMAND FORECASTS AND PURCHASES", 15, CYAN, True)
+    first, second = d.paired.procurement_saving_usd
     d.lines(
         37,
         305,
         [
-            "Can a supplier lower costs and protect monthly bills?",
-            "We test weather forecasts separately when buying",
-            "power and when setting hourly prices.",
+            "We fit demand models on 2012 data. For two groups of",
+            "250 simulated homes in 2018, weather forecasts saved",
+            f"the supplier ${first:.2f} and ${second:.2f} on fractional orders.",
         ],
         20,
         30,
@@ -617,39 +626,48 @@ def cover(d):
 def sources(d):
     d.head(
         "Data",
-        "New York City    /    2018 and 2022",
-        "Four sources connect demand to wholesale prices",
-        "ResStock supplies the appliance schedules. Manhattan meters provide an independent forecast test.",
+        "New York City    /    Simulations and meter readings",
+        "Two groups of homes shared one test year",
+        "The groups had no homes in common. Both faced the same 2018 weather and wholesale prices.",
     )
     cycles = pd.read_csv(ROOT / "data/weather/klga_gfs_mos.csv.gz").runtime.nunique()
-    for x, t in [(37, "SOURCE"), (301, "COVERAGE"), (561, "WHAT WE USED")]:
+    for x, t in [(37, "SOURCE"), (301, "COVERAGE"), (561, "ROLE IN THE STUDY")]:
         d.text(x, 178, t, 14, MUTED, True)
     d.line(37, 206, 923, 206, SLATE)
     for i, (source, scope, role) in enumerate(
         [
             (
-                "NREL ResStock",
+                "NREL ResStock 2025.1",
+                "Two groups of 250 homes",
+                "2012 training and 2018 forecasts",
+            ),
+            (
+                "NREL ResStock 2024.2",
                 f"{d.profiles:,} simulated homes",
-                "Quarter-hour appliance use",
+                "Separate 100-home pricing study",
             ),
             ("NYISO", "11 New York zones", "Hourly load and wholesale prices"),
             (
                 "National Weather Service",
                 f"{cycles:,} forecast cycles",
-                "Archived LaGuardia weather forecasts",
+                "LaGuardia archive for the 2018 test",
             ),
-            ("Manhattan meters", "390 apartments", "Measured demand in 2022"),
+            (
+                "Manhattan meters",
+                "390 apartments",
+                "2019 to 2021 data for the 2022 test",
+            ),
         ]
     ):
-        y = 223 + 60 * i
+        y = 218 + 49 * i
         d.text(37, y, source, 18, INK, True, w=250)
         d.text(301, y, scope, 18, BLUE, True, w=244)
         d.text(561, y, role, 18, INK, w=360)
-        if i < 3:
-            d.line(37, y + 41, 923, y + 41)
+        if i < 4:
+            d.line(37, y + 35, 923, y + 35)
     records = len(d.area) * d.profiles / 1e6
     d.foot(
-        f"We aligned {4 * records:.1f} million quarter-hours in UTC to create {records:.1f} million hourly records."
+        f"For {d.profiles:,} homes, we summed {4 * records:.1f} million quarter-hours into {records:.1f} million hourly records."
     )
 
 
@@ -657,8 +675,8 @@ def gates(d):
     d.head(
         "Methods",
         "Decision times    /    New York local time",
-        "How much does weather add at each decision?",
-        "We independently switch the order and the hourly rate between history and weather forecasts.",
+        "The supplier buys power before setting retail rates",
+        "We add weather to either forecast, both or neither. All four cases face the same wholesale prices.",
     )
     d.text(37, 181, "DAY BEFORE DELIVERY", 14, MUTED, True)
     d.text(734, 181, "DELIVERY DAY", 14, MUTED, True)
@@ -693,55 +711,67 @@ def gates(d):
         SKY,
     )
     d.foot(
-        "We counted both 1 a.m. hours on November 4, giving 4,417 hours from July to December 2018."
+        "A supplier can allocate part of a larger order. We round stand-alone bids to whole megawatts."
     )
 
 
 def accuracy(d):
-    scores = csv("order_scores", "model")
+    first, second = d.paired.itertuples()
     measured = csv("measured/scores").query("family == 'direct'").set_index("model")
-    reduction = 1 - scores.at["weather_kwh", "mae"] / scores.at["no_weather_kwh", "mae"]
+    values = [
+        first.history_mae_kwh,
+        first.weather_mae_kwh,
+        second.history_mae_kwh,
+        second.weather_mae_kwh,
+    ]
     d.head(
-        "Methods",
-        "Forecast comparison    /    Mean absolute error",
-        f"Weather cut the ridge model’s hourly error by {reduction:.1%}",
-        "We chose the model on spring data, then refit weekly. The two tree models share the same past weather.",
+        "Forecasts",
+        "Hourly demand    /    Mean absolute error by portfolio",
+        "Weather cut error by over 40% in both simulations",
+        "We fit ridge models on 2012 data. In 2018 we updated each group’s load history and held the coefficients fixed.",
     )
-    d.text(37, 177, "100 simulated homes", 21, NAVY, True)
-    d.text(37, 211, "July–December 2018    /    4,417 hours", 16, MUTED)
+    d.text(37, 177, "Two groups of 250 simulated homes", 21, NAVY, True)
+    d.text(
+        37,
+        211,
+        f"January 8 to December 31, 2018    /    {first.hours:,} hours",
+        16,
+        MUTED,
+    )
     categories = [
-        "Last week’s use",
-        "Ridge, load history",
-        "Ridge, add weather",
-        "Trees, past weather",
-        "Trees, add forecast",
+        "First group, history",
+        "First group, add forecast",
+        "Second group, history",
+        "Second group, add forecast",
     ]
-    values = scores.loc[
-        ["naive_kwh", "no_weather_kwh", "weather_kwh", "same_past", "same_issued"],
-        "mae",
-    ]
-    colors = [SLATE, BLUE, TEAL, BLUE, TEAL]
     d.bars(
-        209,
-        262,
-        254,
-        41,
-        "Portfolio mean absolute error (kWh)",
+        240,
+        267,
+        221,
+        49,
+        "Hourly portfolio mean absolute error (kWh)",
         categories,
         values,
-        colors,
-        13,
-        gap=145,
+        [BLUE, TEAL, BLUE, TEAL],
+        18,
+        gap=165,
     )
-    for i, (label, value) in enumerate(zip(categories, values)):
-        y = 251.5 + 41 * i
-        d.text(37, y, label, 17, INK, i in [2, 4], w=168)
+    d.line(37, 341, 565, 341)
+    for i, value in enumerate(values):
+        y = 256 + 49 * i
+        added = bool(i % 2)
+        group = "First" if i < 2 else "Second"
+        if not added:
+            d.text(37, y, group, 17, NAVY, True, w=71)
+        d.text(
+            108, y, "Add forecast" if added else "Load history", 17, INK, added, w=129
+        )
         d.text(
             468,
             y,
             f"{value:.2f} kWh",
             17,
-            TEAL if i in [2, 4] else INK,
+            TEAL if added else INK,
             True,
             w=95,
             align="right",
@@ -751,14 +781,14 @@ def accuracy(d):
     n = measured.at["selected_issued", "hours"]
     d.text(628, 211, f"Manhattan, 2022    /    {n:,} hours", 16, MUTED)
     for i, (model, label) in enumerate(
-        [("past", "History + past weather"), ("issued", "Add issued weather")]
+        [("past", "Demand and past weather"), ("issued", "Add weather forecasts")]
     ):
         y = 258 + 98 * i
         err = measured.at["selected_" + model, "mae_kwh"]
         d.text(628, y, label, 17, MUTED)
         d.text(628, y + 29, f"{err:.2f} kWh", 30, TEAL if i else BLUE, True)
     d.foot(
-        "The meters tell us how well we predicted demand. Household response to prices is simulated."
+        "We tested forecasts on metered demand. Household responses to new prices are simulated."
     )
 
 
@@ -888,11 +918,18 @@ def purchase(d):
     )
     d.head(
         "Results",
-        "100 simulated homes    /    July–December 2018",
-        f"The morning order saved ${effect.purchase_usd:.2f} of ${effect.combined_usd:.2f}",
-        f"These homes received a fraction of a larger order. The five best days accounted for ${effect.top5_net_usd:.2f} of total savings.",
+        "2018    /    Two separate pricing simulations",
+        "Nearly all the savings came from the morning order",
+        "Each group received part of a larger purchase. We held demand fixed to measure the order savings.",
     )
-    d.text(37, 179, "Cumulative savings from changing the order", 20, NAVY, True)
+    d.text(
+        37,
+        179,
+        "100 homes    /    Cumulative order savings, July to December",
+        20,
+        NAVY,
+        True,
+    )
     x, y, w, h, lo, hi = 89, 228, 465, 169, -10, 135
     for tick in [0, 40, 80, 120]:
         yy = y + h - h * (tick - lo) / (hi - lo)
@@ -916,32 +953,47 @@ def purchase(d):
     )
     d.dot(x + w, y + h - h * (series.iloc[-1] - lo) / (hi - lo), 4, TEAL)
     d.line(588, 169, 588, 442)
-    d.text(619, 172, "Both decisions switch to weather", 19, NAVY, True, w=305)
-    d.text(619, 202, f"+${effect.response_usd:.5f} in savings", 27, TEAL, True, w=305)
+    spring = d.retail.loc["spring_2012"]
+    prior = d.retail.loc["strip_2017"]
+    d.text(
+        619, 172, f"First 250 homes    /    {spring.days} days", 19, NAVY, True, w=305
+    )
+    d.text(619, 202, f"${spring.order_usd:.2f} on the order", 25, TEAL, True, w=305)
     d.lines(
         619,
         244,
-        ["Changes in modeled household demand", "added to the morning order savings."],
+        [
+            f"Shifts cost {-spring.response_usd * 100:.1f}¢ at the 2012 reference",
+            f"rate and saved {prior.response_usd * 100:.1f}¢ at the 2017 rate.",
+        ],
         17,
         26,
         w=305,
     )
     d.line(619, 306, 923, 306)
-    d.text(619, 321, "Only the 4 p.m. forecast changes", 19, NAVY, True, w=305)
-    d.text(619, 351, f"${-effect.signal_usd:.5f} in extra cost", 27, RED, True, w=305)
+    d.text(619, 321, f"100 homes    /    {effect.days:.0f} days", 19, NAVY, True, w=305)
+    d.text(
+        619,
+        351,
+        f"${effect.purchase_usd:.2f} of ${effect.combined_usd:.2f}",
+        25,
+        TEAL,
+        True,
+        w=305,
+    )
     d.lines(
         619,
         393,
         [
-            "With the weather order fixed, adding",
-            "weather for pricing raised wholesale cost.",
+            f"Shifts in use saved ${effect.response_usd:.5f}. The five",
+            f"best days accounted for ${effect.top5_net_usd:.2f} in total.",
         ],
         17,
         26,
         w=305,
     )
     d.foot(
-        f"Buying alone in whole megawatts saved ${bid.standalone_usd:.2f}. Both orders rounded to zero in every hour."
+        f"Stand-alone orders saved ${bid.standalone_usd:.2f} in both studies. Every bid rounded to zero megawatts."
     )
 
 
@@ -951,8 +1003,8 @@ def rates(d):
     ]
     d.head(
         "Results",
-        "Hourly prices    /    100 simulated homes",
-        "Peak demand rose on 10 days instead of 35",
+        "100 simulated homes    /    July to December 2018",
+        "Peaks rose on 10 days with a penalty and 35 without",
         "We fixed the order and expected receipts. Participating homes could delay appliance use by up to three hours.",
     )
     categories = ["Cost only", "Cost and peak", "Evening premium"]
@@ -1014,7 +1066,7 @@ def rates(d):
 def heating(d):
     d.head(
         "Results",
-        f"Thermostat simulation    /    {d.profiles:,} homes",
+        f"{d.profiles:,} simulated homes    /    July to December 2018",
         "A lower daily peak can miss the statewide peak",
         "We compared hourly and flat rates with the same controller. The heat pump scenario covers all 12,854 homes.",
     )
@@ -1065,11 +1117,11 @@ def protection(d):
     peak = csv("nested/100/rates/summary", "policy").loc["peak"]
     d.head(
         "Bills & demo",
-        "Bill protection    /    100 simulated homes",
+        "100 simulated homes    /    July to December 2018",
         f"The bill cap leaves at least ${-upper.max_margin_usd:,.2f} uncovered",
         f"Each monthly energy bill is capped at 102% of the flat bill, using a reference of {100 * upper.flat_rate:.4f} cents per kWh.",
     )
-    d.text(37, 179, "UPPER LIMIT ON SAVINGS    /    2018", 15, BLUE, True)
+    d.text(37, 179, "LOWER BOUND ON ENERGY COST", 15, BLUE, True)
     d.lines(
         37,
         218,

@@ -55,7 +55,7 @@ def fit_prediction(x, y, training, scoring, alpha):
     return pred, int(use.sum()), x.index[use][-1] + pd.Timedelta(hours=1)
 
 
-def run(study, data):
+def run(study, data, *, alphas=ALPHAS):
     target, valid_date, test_date = STUDIES[study]
     frame = data.loc[
         data[target].notna(),
@@ -96,7 +96,7 @@ def run(study, data):
     output["weekly_naive"] = naive[test]
     provenance = {}
     for arm in ARMS:
-        for alpha in ALPHAS:
+        for alpha in alphas:
             pred, n, fit_end = fit_prediction(x[arm], frame.actual, dev, valid, alpha)
             v = pred[valid]
             if arm == "weather":

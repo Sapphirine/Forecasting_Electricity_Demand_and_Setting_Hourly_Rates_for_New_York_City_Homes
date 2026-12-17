@@ -1,0 +1,15 @@
+\subsection{Metered demand in Manhattan}
+The 390-apartment models in Table~\ref{tab:mae} also share seasonal patterns. Both selected ridge with penalty one. Hypothetical fractional purchases saved \$\nyMeterSaving{} (28-day interval [\$240, \$1,709] retaining calendar gaps, adjusted $p=0.071$), or \$\nyMeterTrees{} with 31-leaf trees. Both stand-alone ridge bids rounded to zero. Meter data cannot establish a tariff response.
+
+\begin{table}[t]
+\caption{Apartment forecasts over 7,712 common hours. Error is summed absolute error divided by energy (\%). Cost gives hypothetical purchases in \$/MWh.}\label{tab:group}
+\centering\small
+\begin{tabular}{@{}lrrrr@{}}\toprule
+ & \multicolumn{2}{c}{Error} & \multicolumn{2}{c}{Cost}\\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Method & History & Weather & History & Weather\\\midrule
+\nyGroupRows
+\bottomrule\end{tabular}
+\end{table}
+
+Summing forecasts for 26 groups cancels opposing errors but preserves cost because (\ref{eq:cost}) is linear (Table~\ref{tab:group}). Fitting aggregate demand directly raised the weather model's error from 6.79 to 6.93\% while lowering cost by \$0.126/MWh. In this direct fit, weather saved \$1.127/MWh (95\% interval [0.342, 2.228] from 4,000 paired circular seven-day block samples).

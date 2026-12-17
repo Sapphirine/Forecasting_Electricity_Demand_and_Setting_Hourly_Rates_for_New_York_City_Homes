@@ -266,6 +266,103 @@ def check_publication_data(pdf, text, source):
     )
 
 
+def check_temporal_print(text):
+    """Check the new forecast rows and retail estimates against their ledgers."""
+    def plain(value):
+        value = unicodedata.normalize("NFKC", value).replace("−", "-")
+        return "".join(value.replace("$", "").split())
+
+    printed = plain(text)
+
+    def expect(value):
+        if plain(value) not in printed:
+            raise ValueError(f"Missing or stale temporal comparison in report: {value}")
+
+    validation = ROOT / "outputs" / "validation"
+    ledger = validation / "paired_years"
+    forecasts = pd.read_csv(ledger / "forecast_summary.csv").set_index("cohort")
+    blocks = (
+        pd.read_csv(ledger / "block_sensitivity.csv")
+        .query("block_days == 28")
+        .set_index("cohort")
+    )
+    monthly = pd.read_csv(ledger / "monthly_scores.csv")
+    cohorts = [("first 250 homes", "First 250"), ("other 250 homes", "Next 250")]
+    for cohort, label in cohorts:
+        info = forecasts.loc[cohort]
+        if (
+            info.start,
+            info.end,
+            info.days,
+            info.hours,
+            info.months_with_lower_mae,
+        ) != ("2018-01-08", "2018-12-31", 358, 8592, 12):
+            raise ValueError("Changed dates or monthly accuracy claim")
+        expect(
+            f"{label}, {info.test_year} {info.hours:,} {info.history_mae_kwh:.2f} "
+            f"{info.weather_mae_kwh:.2f} {info.procurement_saving_usd:,.2f}"
+        )
+        interval = blocks.loc[cohort]
+        if max(interval.max_history_order_mw, interval.max_weather_order_mw) >= 0.5:
+            raise ValueError("The 250-home whole-MW bid changed")
+        expect(f"{interval.observed_mae_improvement:.2f}")
+        expect(f"[{interval.mae_lo_kwh:.2f}, {interval.mae_hi_kwh:.2f}]")
+        expect(
+            f"[{interval.daily_saving_lo_usd:.2f}, {interval.daily_saving_hi_usd:.2f}]"
+        )
+    february = monthly.query("month == '2018-02'")
+    if len(february) != 2 or (february.procurement_saving_usd >= 0).any():
+        raise ValueError("The two February procurement losses no longer hold")
+
+    meter = (
+        pd.read_csv(validation / "measured/scores.csv")
+        .query("family == 'direct'")
+        .set_index("model")
+    )
+    past, issued = meter.loc["selected_past"], meter.loc["selected_issued"]
+    if not past.hours == issued.hours == 7328:
+        raise ValueError("Changed metered support")
+    expect(
+        f"390 apartments, 2022 {past.hours:,.0f} {past.mae_kwh:.2f} "
+        f"{issued.mae_kwh:.2f} {past.cost_usd - issued.cost_usd:,.2f}"
+    )
+    retail = (
+        pd.read_csv(ledger / "retail_summary.csv")
+        .query("period == 'all'")
+        .set_index("reference")
+    )
+    response = (
+        pd.read_csv(ledger / "retail_intervals.csv")
+        .query("block_days == 28 and contrast == 'response'")
+        .set_index("family")
+    )
+    for ref in ("spring_2012", "strip_2017"):
+        terms = retail.loc[ref]
+        if (
+            terms.fallback_HH != terms.fallback_WW
+            or terms.days != 358
+            or abs(terms.response_usd) >= 0.1
+        ):
+            raise ValueError("Check complete-period fallback or appliance saving")
+        expect(f"{int(terms.participating)} households")
+        expect(f"{100 * terms.flat_usd_kwh:.4f}")
+        expect(f"{int(terms.fallback_HH)}")
+        expect(f"{terms.order_usd:.2f}")
+        expect(
+            ("-" if terms.response_usd < 0 else "+") + f"{abs(terms.response_usd):.3f}"
+        )
+        bounds = response.loc[ref]
+        expect(f"[{bounds.total_lo_usd:.2f}, {bounds.total_hi_usd:.2f}]")
+    cadence = pd.read_csv(ledger / "refit_schedule.csv").set_index("schedule")
+    weekly, monthly = cadence.loc["weekly"], cadence.loc["monthly"]
+    expect(f"{weekly.purchase_saving_usd:.2f}")
+    expect(f"{monthly.purchase_saving_usd:.2f}")
+    expect(f"{monthly.past_mae_kwh - monthly.issued_mae_kwh:.2f}")
+    print(
+        "Matched all three new Table III rows, block intervals, February costs, retail estimates and whole-MW conditions."
+    )
+
+
 def check_report():
     source = (ROOT / "report/report.tex").read_text()
     require(
@@ -322,6 +419,7 @@ def check_report():
             )
         require("REFERENCES" in text.splitlines(), "Missing bibliography")
         check_publication_data(pdf, text, source)
+        check_temporal_print(text)
         n_columns = sum(two_column_body(page) for page in pdf)
         require(
             n_columns * 2 > len(pdf),
@@ -399,7 +497,40 @@ def check_slides(rendered=None):
     profiles = len(pd.read_csv(ROOT / "data/citywide/cohort.csv"))
     records = len(area) * profiles
     cycles = pd.read_csv(ROOT / "data/weather/klga_gfs_mos.csv.gz").runtime.nunique()
-    errors = verified("order_scores", "model")
+    paired = verified("paired_years/forecast_summary", "cohort").loc[
+        ["first 250 homes", "other 250 homes"]
+    ]
+    first = paired.iloc[0]
+    retail = (
+        verified("paired_years/retail_summary")
+        .query("period == 'all'")
+        .set_index("reference")
+    )
+    spring, prior = retail.loc[["spring_2012", "strip_2017"]].itertuples()
+    rounded = verified("paired_years/block_sensitivity", "cohort").loc[paired.index]
+    require(
+        paired.models.eq(250).all()
+        and paired.training.str.startswith("2012 only").all()
+        and paired.start.eq("2018-01-08").all()
+        and paired.end.eq("2018-12-31").all()
+        and paired.days.eq(358).all()
+        and paired.hours.eq(8592).all()
+        and (paired.weather_mae_kwh < 0.60 * paired.history_mae_kwh).all()
+        and paired.months_with_lower_mae.eq(12).all()
+        and rounded.standalone_rounded_total_saving_usd.eq(0).all()
+        and rounded[["max_history_order_mw", "max_weather_order_mw"]]
+        .lt(0.5)
+        .all()
+        .all(),
+        "Recheck 2012 training, 2018 forecast results and stand-alone bids",
+    )
+    require(
+        retail.hours.eq(first.hours).all()
+        and retail.days.eq(first.days).all()
+        and (retail.order_usd - first.procurement_saving_usd).abs().lt(1e-6).all()
+        and -0.10 < spring.response_usd < 0 < prior.response_usd < 0.10,
+        "Recheck 250-home retail effects against the first forecast group",
+    )
     metered = verified("measured/scores").query("family=='direct'").set_index("model")
     daily = verified("nested/100/daily")
     bid = (
@@ -446,6 +577,9 @@ def check_slides(rendered=None):
     markers = {
         1: [
             *AUTHORS,
+            "2012",
+            "250 simulated homes in 2018",
+            *[f"${v:.2f}" for v in paired.procurement_saving_usd],
             f"{area.zone_j_mw.max():,.0f} megawatts",
             area.zone_j_mw.idxmax().strftime("%b %-d, %Y"),
         ],
@@ -455,6 +589,10 @@ def check_slides(rendered=None):
             f"{4 * records / 1e6:.1f} million",
             f"{records / 1e6:.1f} million",
             "390 apartments",
+            "ResStock 2025.1",
+            "ResStock 2024.2",
+            "Two groups of 250 homes",
+            "100-home pricing study",
         ],
         3: [
             "4 a.m.",
@@ -465,20 +603,22 @@ def check_slides(rendered=None):
             "kWh, prices in $/MWh",
         ],
         4: [
-            f"{errors.at[m, 'mae']:.2f} kWh"
-            for m in [
-                "naive_kwh",
-                "no_weather_kwh",
-                "weather_kwh",
-                "same_past",
-                "same_issued",
-            ]
-        ]
-        + [
-            f"{metered.at['selected_' + m, 'mae_kwh']:.2f} kWh"
-            for m in ["past", "issued"]
-        ]
-        + [f"{metered.at['selected_issued', 'hours']:,} hours"],
+            "2012 data",
+            "January 8 to December 31, 2018",
+            f"{first.hours:,} hours",
+            "390 metered apartments",
+            "Manhattan, 2022",
+            f"{metered.at['selected_issued', 'hours']:,} hours",
+            *[
+                f"{v:.2f} kWh"
+                for row in paired.itertuples()
+                for v in (row.history_mae_kwh, row.weather_mae_kwh)
+            ],
+            *[
+                f"{metered.at['selected_' + m, 'mae_kwh']:.2f} kWh"
+                for m in ["past", "issued"]
+            ],
+        ],
         5: [
             f"{evidence['hourly_settlements']:,} hourly",
             f"{evidence['household_bills']:,} bills",
@@ -499,6 +639,13 @@ def check_slides(rendered=None):
             f"${daily.HW_response_usd.sum():.5f}",
             f"${bid.at[100, 'standalone_usd']:.2f}",
             f"${daily.HW_combined_usd.nlargest(5).sum():.2f}",
+            f"${daily.HW_combined_usd.sum():.2f}",
+            f"${spring.order_usd:.2f}",
+            f"{-spring.response_usd * 100:.1f}¢",
+            f"{prior.response_usd * 100:.1f}¢",
+            f"{spring.days} days",
+            f"{len(daily)} days",
+            "July to December",
         ],
         8: [
             v
@@ -531,6 +678,18 @@ def check_slides(rendered=None):
         info.splitlines()[0] == deck.core_properties.title, "Project title mismatch"
     )
     for term in [
+        "2012 simulations",
+        f"{first.hours:,} hours",
+        f"{metered.at['selected_issued', 'hours']:,} hours in 2022",
+        *[
+            f"{row.history_mae_kwh:.2f} to {row.weather_mae_kwh:.2f} kWh"
+            for row in paired.itertuples()
+        ],
+        f"{metered.at['selected_past', 'mae_kwh']:.2f} to {metered.at['selected_issued', 'mae_kwh']:.2f} kWh",
+        *[f"${v:.2f}" for v in paired.procurement_saving_usd],
+        f"{-spring.response_usd * 100:.1f} cents",
+        f"{prior.response_usd * 100:.1f} cents",
+        "docs/paired-years.md",
         f"${daily.HW_combined_usd.sum():.2f}",
         markers[7][0],
         markers[8][3],

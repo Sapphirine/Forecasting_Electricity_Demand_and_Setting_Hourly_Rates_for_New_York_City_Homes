@@ -1,0 +1,368 @@
+% IEEEtran measures Times before fontspec is loaded on XeTeX.
+\RequirePackage{iftex}
+\ifXeTeX
+  \DeclareFontFamily{TU}{ptm}{}
+  \DeclareFontShape{TU}{ptm}{m}{n}{<-> "[texgyretermes-regular.otf]:mapping=tex-text;"}{}
+  \DeclareFontShape{TU}{ptm}{m}{it}{<-> "[texgyretermes-italic.otf]:mapping=tex-text;"}{}
+  \DeclareFontShape{TU}{ptm}{bx}{n}{<-> "[texgyretermes-bold.otf]:mapping=tex-text;"}{}
+  \DeclareFontShape{TU}{ptm}{bx}{it}{<-> "[texgyretermes-bolditalic.otf]:mapping=tex-text;"}{}
+\fi
+\documentclass[conference,letterpaper]{IEEEtran}
+\usepackage{graphicx,booktabs,amsmath,url,array}
+\usepackage{iftex}
+\ifPDFTeX\usepackage[T1]{fontenc}\else
+\usepackage{fontspec}
+\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,ItalicFont=*-italic,BoldFont=*-bold,BoldItalicFont=*-bolditalic]
+\fi
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Weather-Informed Electricity Pricing for Residential Demand Management in New York City},pdfauthor={Calvin Chou, Rayna Liu, and Grace Yao},pdfsubject={EECS E6893 Big Data Analytics},pdfkeywords={NYISO, weather forecasting, demand response, ResStock}}
+\newcommand{\numminus}{\ifPDFTeX\ensuremath{-}\else −\fi}
+\input{validation}
+\title{Weather-Informed Electricity Pricing for Residential Demand Management in New York City}
+\author{\IEEEauthorblockN{Calvin Chou, Rayna Liu, and Grace Yao}
+\IEEEauthorblockA{EECS E6893 Big Data Analytics, Columbia University, New York, NY}}
+\begin{document}
+\maketitle
+\begin{abstract}
+A New York City electricity supplier can use weather forecasts to adjust its day-ahead order or the retail rates it posts later. We varied these decisions separately at historical wholesale prices. In two disjoint groups of 250 simulated homes, adding issued forecasts to load history and calendar data reduced hourly mean absolute error from 17.14 to 9.80~kWh and from 16.64 to 9.97~kWh. We fitted the models on 2012 data and tested them on the same 358 days in 2018. For 390 metered Manhattan apartments, error fell from \nyMeterOld{} to \nyMeterNew~kWh in 2022 with recent weather observations in both models. For the first 250 homes, changing the order within a larger purchase saved \$496.58. Every stand-alone order rounded to zero megawatts. The modeled appliance response changed supply cost by less than ten cents under either retail price reference. In a separate six-month simulation of 100 homes, even optimal daily laundry and dishwashing schedules left at least \$\nyGap{} uncovered with monthly bills capped at 102\% of flat charges.
+\end{abstract}
+\begin{IEEEkeywords}electricity pricing, load forecasting, demand response, energy procurement, billing replay\end{IEEEkeywords}
+
+\section{Introduction}
+At 04:00 a supplier expecting hot weather can buy extra power for the next afternoon. At 16:00 it can raise rates for those hours to encourage appliance delays. The purchase saves money if the real-time price exceeds the day-ahead price. A delay helps if the real-time price falls before the appliance runs.
+
+We test forecasts on simulated homes and metered apartments. By changing the forecast for one decision at a time, we trace most savings to the morning order. For small portfolios, these savings depended on a fractional share of a larger bid.
+
+We also replay household bills to separate higher payments from lower supply costs and bound cost recovery even if all laundry and dishwashing can move to each day's cheapest hour.
+\section{Data and Decision Times}
+\subsection{Residential loads and wholesale prices}
+ResStock 2025.1 \cite{resstock} simulates homes under 2012 and 2018 weather. We matched 12,774 occupied New York City dwellings across years by ID and checked their characteristics. We took the first 250 and next 250 by hashed ID. Both groups share weather and prices. After the simulation gap we restart load histories on January~1 and score January~8--December~31, 2018 (8,592 hours).
+
+For detailed bills we use ResStock 2024.2, a different sample of 12,854 occupied dwellings under 2018 weather. We take the first 100 and 1,000 by seeded hash and the full set. All samples weight homes equally. The first 100 span five boroughs but need not represent the city. Washers, dryers and dishwashers (wet appliances) used 21.63 of 694.82~MWh in 2018 (3.11\%) and 10.56 of \nyEnergy~MWh in July--December (2.99\%).
+
+We convert quarter-hour end times in Eastern standard time to interval starts, sum by UTC hour and group days and bills by New York time. The 2024.2 sample has 450,404,160 quarter hours. March~11 retains 23 hours and November~4 two distinct 01:00 hours. The six-month test covers 4,417 hours.
+
+For New York Independent System Operator (NYISO) Zone J (PTID 61761), we join day-ahead prices (P-2A), real-time prices (P-4A) and loads (P-58C) by hour beginning \cite{nyiso}, retaining negative prices. We use interval ends for dispatch prices (P-24A) and sample times for power (P-58B). Duration-weighted prices match hourly prices within \$0.005/MWh. Summing eleven zones gives the annual New York Control Area (NYCA) peak.
+
+\subsection{Information available before delivery}
+For delivery on day $D$, the supplier orders at 04:00 on $D-1$, before the usual 05:00 close, and posts rates at 16:00, after the usual 11:00 price release \cite{dayahead}. All 8,592 test hours in 2018 have P-2A timestamps between these decisions. Archive times and settled day-ahead prices approximate the original releases, subject to revisions. Real-time prices enter only at settlement.
+
+We combine NOAA airport observations \cite{isd} with National Weather Service Global Forecast System Model Output Statistics (MOS) \cite{iem}. Of 1,476 LaGuardia cycles (32,256 records), we use the latest covering $D$ that began over six hours before purchase. We interpolate temperature and dew point and reuse that cycle at 16:00. Observed temperatures classify days afterward.
+
+\subsection{Metered demand and regional forecasts}
+For 390 Manhattan apartments in MFRED \cite{mfred}, we difference meter readings, require four valid quarters per hour and check the aggregate against 26 groups of 15. We train on 2019--20, select models in 2021 and refit before 2022. We retain 7,328 test hours for two-airport forecasts and 7,712 for aggregation.
+
+NYISO names regional forecasts (P-7) by first delivery date \cite{pseven}. On all \nyHistoryDays{} dates from January 2014 through October 2026, the file for $D$ arrived after both morning cutoffs. Over \nyHistoryHours{} hours, ZIP timestamps at 04:00 or 05:00 New York time gave the same selections as fixed UTC$-5$ plus a 12-hour delay. From January 2022 through November 2026, the eligible file began on $D-1$ for \nyRecentOne{} days and $D-2$ for \nyRecentTwo.
+
+\section{Methods}
+\subsection{Hourly load forecasts}
+The history model ($H$) uses local hour, weekday, hour by weekend status and an annual sinusoid. We include demand 48, 72 and 168 elapsed hours earlier and its 24-hour mean and maximum ending at the 48-hour lag. Issued forecasts add temperature and dew point, heating and cooling terms at 15 and 18$^\circ$C and interactions with six-hour periods.
+
+For the first 250 homes we fit standardized ridge regressions on early 2012 with and without issued forecasts. Of penalties 1, 30 and 300, both models favored 300 by mean absolute error (MAE) on July~1--December~30, 2012. We keep that penalty for both groups, fit each on its own eligible 2012 data and freeze coefficients for 2018. We update inputs daily using unshifted load histories.
+
+We denote the model with issued forecasts by $W$. In the six-month test $W$ also adds temperature observed at the 48-hour lag to $H$. We fit the same ridge grid and boosted trees (7, 15, 31 leaves) through April~29, 2018. We average the minimum May~1--June~29 MAE for $H$ and $W$ within each family. All three portfolios favor ridge at 300 for both inputs. Each Sunday we refit on data through Friday, initially June~29. We truncate predictions at zero and compare with the same hour last week.
+
+To isolate issued forecasts, both models receive seasonal terms by hour and weather observations through the hour starting two hours before purchase. Only one receives MOS. We fix ridge penalties at 300 and select a common tree size by mean validation MAE. A feedback test uses each policy's own deliveries as history.
+
+\subsection{Purchase and demand effects on wholesale cost}
+In hour $t$ the supplier orders $q_t$ kWh and delivers $y_t$ kWh, each numerically equal to mean kW over that hour. At day-ahead and integrated real-time prices $A_t,R_t$ in \$/MWh, energy cost in dollars for a fractional share of the bid is
+\begin{equation}
+ C(q,y)=\frac{1}{1000}\sum_t [A_t q_t+R_t(y_t-q_t)] .
+ \label{eq:cost}
+\end{equation}
+The supplier takes prices as given. A surplus earns a credit at positive $R_t$ and incurs a charge at negative $R_t$. We exclude delivery, capacity, losses, overhead and taxes.
+
+NYISO settles balancing energy at dispatch intervals \cite{billing}. Without utility allocation factors, (\ref{eq:cost}) spreads orders and deviations uniformly over the hour. We keep orders uniform and test delivery by duration, Zone J load or simulated quarter-hour demand. In the last case, departures follow wet loads and arrivals are uniform within each hour.
+
+Write $y^{ij}$ for demand when order $i$ enters the tariff's margin test and forecast $j$ determines the price signal. Subtracting the cost of $WW$ from that of $HH$ gives $P+D$, where
+\begin{align}
+ P &= \tfrac{1}{1000}\sum_t(q^W_t-q^H_t)(R_t-A_t), \label{eq:buy}\\
+ D &= \tfrac{1}{1000}\sum_t R_t(y^{HH}_t-y^{WW}_t). \label{eq:respond}
+\end{align}
+$P$ measures the purchase saving at fixed demand. The order can also change demand by affecting which tariffs pass the margin test. We measure this part of $D$ by switching orders first (through $WH$) or last (through $HW$).
+
+NYISO requires whole-MW zonal bids \cite{increments}. For a stand-alone portfolio we round orders to multiples of 1,000~kWh before computing $P$. For a larger portfolio we first add the same remaining load to both orders. If its remainder modulo 1~MW is uniform conditional on orders and price spread, the expected difference equals the fractional difference. We cannot observe this remainder or its dependence on weather.
+
+\subsection{Household scheduling and monthly credits}
+Home $i$ uses $b_{it}$ kWh before shifting, of which $w_{it}$ powers wet appliances. Given gross rates $p_t$ in \$/kWh, participants move $x_{itu}\geq0$ kWh from hour $t$ to $u$ to maximize
+\begin{equation}
+ \sum_{t,u} x_{itu}(p_t-p_u-0.0025\,|u-t|).
+ \label{eq:flow}
+\end{equation}
+Inconvenience costs \$0.0025 per kWh per hour moved. A seeded hash assigns participation with probability 0.65 (64 of 100 homes). Up to $0.75w_{it}$ can move within three elapsed hours on the same day. The original rule allows advances given daily plans. The second allows delays only. Both ignore indivisible cycles, power ratings and washer--dryer sequencing.
+
+Each destination hour reserves equal shares of $h_i=\max(0.05,3\bar w_i)$ kWh for eligible origins, where $\bar w_i$ is mean hourly wet energy over January~1--June~29. An origin fills reservations in decreasing order of positive benefit. This is optimal because unused shares expire and swapping a lower benefit for an available higher one always improves the objective. Alternatively, origins can share $h_i$ within the home. Given all daily requests, HiGHS solves this linear program at fixed rates for household benefit regardless of the portfolio peak.
+
+Adding arrivals to baseline demand and subtracting departures gives $y_{it}$ and preserves daily energy. Nonparticipants pay the same rates on $b_{it}$. Households respond to gross rates. A credit limits each net bill in month $m$ to
+\begin{equation}
+ B_{im}=\min\bigg\{\sum_{t\in m}p_ty_{it},\
+ (1+\delta) f\sum_{t\in m}b_{it}\bigg\}.
+ \label{eq:bill}
+\end{equation}
+We set $\delta=0.02$ and vary it at fixed schedules. The supplier's energy margin is $\sum B_{im}-C$. For the six-month test, the flat reference $f$ is 1.20 times each portfolio's load-weighted May~1--June~29 day-ahead price, with a one-cent floor per kWh. For 100 homes this gives \$0.036974/kWh (\nyRate{} cents/kWh).
+
+\subsection{Afternoon retail rates}
+At 16:00 we split forecast $z_t$ into household and wet loads by historical shares for that hour and day type (weekday or weekend). We add the median spread $R-A$ for that hour to $A_t$ to estimate $R_t$. Shares and spreads use data through June~29 of the calibration year. For daily means $\bar A,\bar z$ and $r_t=z_t/\bar z-1$ clipped to $[-1,1]$, the rate shape is
+\begin{equation}
+ s_t=a(A_t-\bar A)/1000+\beta f r_t. \label{eq:shape}
+\end{equation}
+We cross $a\in\{0,0.75,1.5\}$ with $\beta\in\{0,0.35,0.70\}$. Among feasible tariffs, Cost minimizes projected supply cost. Peak adds \$0.12 per kW of projected daily peak to that objective.
+
+\emph{Original margin test.} For each shape we add a constant so that rates clipped to $[0.35f,2.25f]$ recover flat receipts on unshifted May~1--June~29 demand, using those loads for $r_t$. At posting we simulate the response and keep tariffs whose projected payments cover expected cost after capping each daily bill at flat. The monthly credit in (\ref{eq:bill}) applies separately. If all tariffs fail, we post flat even at a loss.
+
+\emph{Matching projected payments.} We fix the $W$ order and allow delays only. We scale down any daily price range above $0.65f$ and subtract the minimum to obtain $v_t$. Varying $c$ from $f-\max v$ to $f$ keeps $c+v_t$ in $[0.35f,1.65f]$ without changing transfers in (\ref{eq:flow}). With daily bills capped at 102\% of flat, total projected payments are continuous and nondecreasing in $c$ and bracket flat receipts. We solve for equality, verify the response and keep shapes with projected cost no higher than flat. The flat rate always qualifies.
+
+Time of use (a $0.55f$ premium from 16:00 through 20:59) and Wholesale (centered day-ahead prices) use the same range limit and payment target. At identical loads and prices a monthly cap collects at least as much as daily caps because low bills can offset high ones. Forecast errors also affect actual payments.
+
+\subsection{Limit on cost recovery}
+Fix the order $q$ and let every household move all wet loads freely within each day. Even with perfect foresight each wet kWh saves at most its real-time price less the day's minimum. For aggregate loads $b_t,w_t$ the largest saving is
+\begin{equation}
+ S^*=\tfrac{1}{1000}\sum_d\sum_{t\in d}w_t(R_t-\min_{u\in d}R_u).
+ \label{eq:oracle}
+\end{equation}
+The payment limit in (\ref{eq:bill}) then implies
+\begin{equation}
+ \text{margin}\ \le (1+\delta)f\sum_t b_t-C(q,b)+S^* .
+ \label{eq:cap}
+\end{equation}
+Recovery requires a nonnegative bound even if the two extremes cannot be attained together. Storage across days, other flexible loads or changes in total energy alter this condition.
+
+\begin{figure*}[t]
+\centering\includegraphics[width=\textwidth]{figures/system-architecture.pdf}
+\caption{A corrected reading updates the bill while preserving the morning order and afternoon rates. We test recovery locally for 100 homes and process larger portfolios in batches.}
+\label{fig:system}
+\end{figure*}
+
+\section{System Overview}
+\subsection{Orders, rates and meter readings}
+For the six-month test, Python records file hashes and timestamps (Fig.~\ref{fig:system}). Arrow and pandas store orders, rates and deliveries separately in Parquet with UTC keys, local dates and issue and revision times.
+
+Scikit-learn estimates scaling and coefficients on training data. We change records on either side of the cutoff to check for effects on predictions. NumPy schedules reserved transfers. For shared capacity, SciPy solves one sparse program per day. We check the household objective, energy balance, capacity and delay limits.
+
+\subsection{Monthly and annual scan times}
+The annual data contain 112,601,040 home-hours. To test throughput at 2.19 billion rows, we assign 250,000 IDs to 19 copies of the 12,854 profiles plus the first 5,774. Repetition can affect compression and caching. We partition both datasets by month, count rows and sum baseline and flexible energy in integer Wh by UTC hour. We compare hashes of sorted results against independent hourly totals.
+
+\begin{table}[b]
+\caption{Scan times (s) for repeated profiles. Spark uses three 8-vCPU workers and a 4-vCPU driver. Scans exclude local staging (9.47~s) and copying to HDFS (43.70~s). July medians use timestamps with and without the month key.}\label{tab:scan}
+\centering\small
+\begin{tabular}{@{}lrrrr@{}}\toprule
+ & \multicolumn{2}{c}{Year} & \multicolumn{2}{c}{July}\\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Engine, storage & First & Median & Both & Time only\\\midrule
+\nyScanRows
+\bottomrule\end{tabular}
+\end{table}
+
+With Parquet filter pushdown, a timestamp alone can still make Spark SQL on Dataproc scan unrelated files. Adding the month key cut July scan time on Google Cloud Storage (GCS) from 23.69 to 12.72~s for repeated profiles (Table~\ref{tab:scan}) and from 3.45 to 2.07~s for distinct profiles. On the Hadoop Distributed File System (HDFS) the latter fell from 2.50 to 0.90~s. Copying data can erase the gain for a single query.
+
+The month key made little difference on Vertex AI (12 logical CPUs, eight Arrow threads, 40~GB A100). Annual medians for distinct profiles were 5.94~s with Arrow and 3.11~s with CUDA. We compare within platforms because storage, setup and parallelism differ. For repeated profiles, uncached BigQuery processed 52.56~GB in 1.16~s using 156.26 slot-seconds. A cache hit scanned zero bytes in 0.69~s.
+
+\subsection{Scheduling household loads}
+For timing only, we expanded the nine tariffs in (\ref{eq:shape}) to 105 by crossing 15 wholesale price weights with seven demand weights. Applying them to 12,854 homes over 184 days produced 248,339,280 schedules per trial. We interleaved engines at equal batch sizes. Results differed from the reference by less than $10^{-7}$~kWh. At the larger batch size, CUDA cut elapsed time from 56.63 to 5.73~s (Table~\ref{tab:compute}). Setup took 3.80~s, computation 0.43~s and transfer to the device about 0.09~s.
+
+\begin{table}[t]
+\caption{Scheduling time (s) and throughput (million schedules/s) on Vertex AI. Both timing tables use medians of three runs after the first. Totals include aggregation, transfers and synchronization. Separate medians and other work account for gaps of 1.37--1.61~s.}\label{tab:compute}
+\centering\small
+\begin{tabular}{@{}rlrrrr@{}}\toprule
+Batch & Engine & Setup & Compute & Total & Rate\\\midrule
+\nyComputeRows
+\bottomrule\end{tabular}
+\end{table}
+
+\subsection{Bill recovery after a crash}
+In a local simulation, a single SQLite writer commits batches of 32 events with byte positions and hashes. It checks timestamps before advancing a two-hour watermark, ignores duplicates and links bill revisions. An append-only JSON journal stores household vectors. On restart we check the first and last committed records and resume at the next byte. A full audit checks intervening bytes.
+
+After a crash at offset 1,703, eight records into a batch, replay resumed at 1,696. Among 13,992 events and a repeated tail, we found 65 duplicates, one stale version and two valid corrections. All 8,834 hourly costs and 3,600 bills agreed with batch results. SQLite used 6.13~MB and the journal 21.79~MB. Three SPARQL queries trace forecast cycles, settlements and revisions in the RDF graph.
+
+\subsection{Orders and bills in the dashboard}
+NYC Market Replay (\path{dashboard/demo.html}) displays measured Zone J demand and prices alongside hypothetical orders. For each portfolio and date, users can compare cumulative savings for fractional and whole-MW bids and inspect credits (Fig.~\ref{fig:app}). D3 reads local results. An optional service retrieves source rows.
+\begin{figure*}[t]\centering
+\includegraphics[trim=0 0 0 34bp,clip,width=\textwidth]{figures/bill-panel.png}
+\caption{Bills relative to flat pricing (left) and six-month supplier account (right) for 100 homes under Peak. Credits limit each monthly bill to 102\% of the flat charge at \nyRate{} cents/kWh.}
+\label{fig:app}
+\end{figure*}
+
+Run \texttt{make pricing-check} to verify the accounts. The command \texttt{make validation-replay} refits and replays controls, including thermal trajectories at stored prices, using archived GPU training results and hardware timings.
+
+\section{Experiments}
+We test forecast accuracy (H1), energy costs (H2), peaks (H3) and bills (H4). The simulations reuse 2018 weather and prices. Unless specified, 95\% percentile intervals use 4,000 paired samples of 28-day blocks without wrapping. We scale daily dollar means to each test period. Only six disjoint blocks fit in six months. We use Bartlett weights through lag 27 for heteroskedasticity and autocorrelation consistent (HAC) standard errors. Holm adjustments cover two-sided normal tests within families, excluding design selection.
+
+\subsection{Forecast accuracy and supply costs (H1--H2)}
+\begin{table}[t]
+\caption{Hourly errors (kWh) and fractional purchases (\$) at unshifted demand. Top rows compare MAE with and without issued forecasts at fixed coefficients. Below, weekly refits cover 100 homes for 4,417 hours. The first ridge pair adds lagged and issued weather together. Peak is MAE of daily maxima.}\label{tab:mae}
+\centering\small\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrr@{}}\toprule
+% ResStock 2025.1 and MFRED. Savings use unrounded order differences.
+Test portfolio & Hours & Base & +MOS & Saved\\\midrule
+First 250, 2018 & 8,592 & 17.14 & 9.80 & 496.58\\
+Next 250, 2018 & 8,592 & 16.64 & 9.97 & 440.66\\
+390 apartments, 2022 & 7,328 & \nyMeterOld & \nyMeterNew & \nyMeterSaving\\
+\midrule
+Order, July--Dec.\ 2018 & MAE & RMSE & Peak & Cost\\\midrule
+\nyAccuracyRows
+% Matched ridge rows from outputs/validation/order_scores.csv, ridge_past and ridge_issued.
+Ridge, recent weather & 10.96 & 14.03 & 12.73 & 14,389.04\\
+Ridge, recent + MOS & 6.56 & 8.62 & 10.28 & 14,278.26\\
+\bottomrule\end{tabular}
+\end{table}
+
+\emph{Fixed models.} Issued forecasts reduced MAE in every month for both groups of 250 (Table~\ref{tab:mae}). Reductions were 7.34 and 6.68~kWh, with 28-day block intervals [5.11, 9.98] and [4.75, 8.94]. Fractional orders saved \$496.58 and \$440.66 over 358 days, though both groups spent more in February. The intervals for mean daily savings were [\$0.49, \$2.59] and [\$0.42, \$2.30]. All orders rounded to zero at 1~MW increments. The apartment comparison includes recent airport readings in both models.
+
+\emph{Retail rates for the first 250 homes.} We applied the original margin test and simulated 151 households responding to gross rates. Shares, receiving limits and spreads used January~1--June~29, 2012. We calibrated rates on May~1--June~29, 2012 at 120\% of the load-weighted day-ahead price. We recalculated the intercepts using 120\% of the unweighted July--December 2017 mean instead. Lowering the reference from 4.8511 to 3.9235 cents/kWh increased the days with no qualifying tariff from 47 to 123 for both $HH$ and $WW$. The order saved \$496.58 in either case. Demand savings were $-\$0.044$ and $+\$0.078$, with 28-day intervals $[-0.50,0.53]$ and $[-0.21,0.36]$ dollars. We estimate supply costs only. No household received an experimental tariff or bill.
+
+\emph{July--December 2018, 100 homes.} From $H$ to $W$, MAE fell from 10.95 to 5.85~kWh (\nyReduction\%). The daily mean reduction interval was [3.42, 7.15]~kWh. The June~29 fits alone gave 14.48 and 6.43~kWh. Raising forecast temperature and dew point by $3^\circ$C raised weekly $W$ error to 9.63~kWh.
+
+With recent observations in both models, MOS saved \$110.78 on ridge purchases. For matched trees it reduced MAE from 11.01 to 6.37~kWh and saved \$125.09 through purchases and \$0.28 through demand. Refitting those trees monthly at the same daily forecast horizon cut the purchase saving to \$70.08 despite a larger MAE reduction (5.59~kWh).
+
+At penalty 300 a cubic temperature spline with a richer calendar scored \nySplineFixed{}~kWh and cost \$15.99 more than $W$. A wider grid selected 1,000 for $H,W$ and 30 for the spline. The spline then cost \$16.02 less than $W$ (MAE \nySplineWide{} versus \nyWeatherWide{}~kWh). Switching from $H$ to $W$ saved \$105.74. We retain the original settings for pricing.
+
+\begin{table}[t]
+\caption{Original margin test for 100 homes. The first letter identifies the order, the second the price signal. Peak gives mean daily reduction from flat (kW), Moved total kWh shifted and Fallback days without a qualifying tariff. Cost and margin are in dollars. The dash marks a derived control.}\label{tab:cross}
+\centering\small\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrr@{}}\toprule
+Inputs & Cost & Peak & Moved & Fallback & Margin\\\midrule
+% Flat H uses no_weather_kwh in order_scores.csv and flat_usd in nested/100/policies.csv. No H fallback series.
+Flat ($H$) & 14,380.534 & 0.000 & 0.0 & --- & \ensuremath{-}1,334.38\\
+% The flat control in outputs/validation/nested/100/policies.csv always posts flat without a fallback.
+Flat ($W$) & 14,255.185 & 0.000 & 0.0 & 0 & \ensuremath{-}1,209.03\\
+\nyCrossRows
+\bottomrule\end{tabular}
+\end{table}
+
+Under the original tariff, changing $HH$ to $WW$ saved \$\nyBoth{} for 100 homes (Table~\ref{tab:cross}). The order saved \$\nyOrder{} at fixed demand and demand changes saved \$\nyResponse.
+
+The 7-, 14- and 28-day intervals for $P$ in dollars were [46.34, 231.33], [43.67, 253.35] and [\nyOrderLo, \nyOrderHi]. Those for $D$ were $[-0.104,0.109]$, $[-0.095,0.107]$ and [\nyResponseLo, \nyResponseHi]. The HAC test favored a purchase saving ($p=0.030$) before adjustment for 14 contrasts per portfolio. Adjusted values were $p=\nyOrderP$ for $P$ and $p=\nyResponseP$ for $D$.
+
+The order also affected demand through the margin test. Changing the order first altered 168 posted hours and saved \$\nyScreen{} on delivery. Changing the signal next cost \$0.0014 and raised net receipts by \$18.44. In reverse, the signal cost \$0.3943 and the test saved \$\nyScreenSecond. Training on each policy's own deliveries raised the combined saving to \$125.72.
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{figures/purchase-path.pdf}
+\caption{Cumulative savings from $HH$ to $WW$ for 100 homes at Zone J prices. The order contribution is in dollars and the demand contribution in cents.}
+\label{fig:path}\end{figure}
+
+In (\ref{eq:buy}) the product of mean order change and mean spread cost \$\nyPosition{}, while their covariance saved \$\nyCovariance. Five days accounted for \$\nyLargest{} of the combined saving (Fig.~\ref{fig:path}). The 84 days averaging at least $22^\circ$C contributed \$79.67, compared with \$14.00 on 55 days below $10^\circ$C.
+
+\begin{table}[t]
+\caption{Savings over 184 days under the original margin test (\$). Order and Demand are $P$ and $D$ for fractional purchases. Whole gives $P$ at fixed demand after stand-alone rounding.}\label{tab:size}
+\centering\small
+\begin{tabular}{@{}rrrrr@{}}\toprule
+Homes & Order & Demand & Combined & Whole\\\midrule
+\nySizeRows
+\bottomrule\end{tabular}
+\end{table}
+
+Purchases accounted for over 99\% of fractional savings in every portfolio (Table~\ref{tab:size}). For 100 homes the largest order was 0.143~MW, so both stand-alone bids rounded to zero. Within a larger bid, independent uniform hourly remainders imply a six-month standard deviation of \$190.49 for $P$. The two orders rounded differently in 284 hours for 1,000 homes. For 12,854 homes rounding increased the saving.
+
+Of 53,561 dispatch intervals, 1,016 differed from 300 seconds. Using quarter-hour demand raised both costs by about \$10, moving the saving from \$\nyUniform{} with uniform delivery to \$\nyShape. At fixed departures, a common rule assigning arrivals to the cheapest or costliest interval of each destination hour bounded savings between \$\nyArrivalLo{} and \$\nyArrivalHi.
+
+\subsection{Daily peaks and hourly load increases (H3)}
+All four forecast combinations lost \$199.06--\$224.98 more than flat at their respective orders. The $WW$ tariff reverted to flat on 104 days, including 53 of 84 hot days. Compared with flat at $W$, it saved \$\nyPass{} on supply but collected \$208.64 less (\$207.75 in lower charges and \$0.89 in credits). The deficit grew by \$206.54. Removing the margin test saved \$6.19 on supply but left a \$1,612.09 deficit.
+
+Under $WW$, households moved 133.79 of 259.33~kWh to earlier hours. Allowing delays only at fixed reservations reduced mean peak relief from 0.162 to 0.120~kW. Lowering enrollment probability to 0.30 or raising inconvenience to one cent per kWh per hour reduced transfers to 117.35 or 33.67~kWh, respectively.
+
+\begin{table}[t]
+\caption{Delays only at fixed $W$, 100 homes. Columns give mean daily peak reduction (kW), days above the flat peak, supply saving (\$), change in net receipts (\$) and bills above flat out of 600. Shared capacity uses the same rates with full-day foresight.}\label{tab:rates}
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrr@{}}\toprule
+Rate & Cut & Days & Saving & Receipts & Bills\\\midrule
+\nyRateRows
+\bottomrule\end{tabular}
+\end{table}
+
+At fixed $W$, we matched projected payments to flat under four delay-only tariffs, then shared capacity at the same rates (Table~\ref{tab:rates}). In all eight cases, higher payments (\$28.02--\$34.37) outweighed supply savings (\$2.51--\$7.70). Between 387 and 422 bills exceeded flat. This comparison cannot isolate the value of weather.
+
+With reserved capacity, adding a peak penalty to Cost cut the number of days above the flat peak from 35 to 10 (adjusted $p<0.001$). All ten increases occurred at baseline peak hours. Mean relief rose by 0.013~kW ($[-0.040,0.065]$). Peak left the six-month maximum at 160.631~kW.
+
+To measure rebound, we take each day's largest positive hourly change in excess load over flat, including midnight but excluding the flat peak and its two neighbors. From Cost to Peak this fell from 0.720 to 0.713~kW/h (difference $[-0.044,0.014]$). Across all hours the mean daily maximum upward ramp rose from 15.079 to 15.180~kW/h, a 0.101~kW/h increase [0.049, 0.146]. Flat averaged 15.250~kW/h.
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{figures/rates-vs-tou.pdf}
+\caption{Mean daily peak reduction under Peak relative to time of use (W/home). Positive values favor Peak. Bars give paired 95\% intervals using 28-day blocks.}
+\label{fig:rates}\end{figure}
+
+Sharing capacity nearly doubled peak relief for 100 homes under both time of use and Peak. At 12,854 homes their respective reductions rose from 40.76 and 36.45~kW to 68.45 and 59.57~kW (Fig.~\ref{fig:rates}). Neither rate led consistently. At both sizes reserved Peak left demand unchanged at the NYCA (August~29, 16:00) and Zone J (September~6, 16:00) maxima relevant to capacity allocation \cite{icap}.
+
+Over 520 July--September weekday hours from noon to 20:00, Peak and time of use reduced mean demand for 100 homes by \nyPilotPeak\% and \nyPilotTou\%. Only wet loads shifted.
+
+\subsection{Household bills and supplier margins (H4)}
+\begin{table}[t]
+\caption{Peak rates and schedules held fixed for 100 homes. Count gives bills credited. The last four columns report credits, 95th percentile and maximum bill increases, and supplier margin (\$).}\label{tab:cap}
+\centering\small\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{@{}lrrrrr@{}}\toprule
+Limit & Count & Credits & 95th & Max & Margin\\\midrule
+\nyCapRows
+\bottomrule\end{tabular}
+\end{table}
+
+Under Peak, 143 of 600 bills received a credit at the 2\% limit and 401 exceeded flat (Table~\ref{tab:cap}). Over six months, 64 homes paid more. Increases averaged \$0.62 for 36 nonparticipants and \$0.12 for 64 participants. Of the \$32.26 margin gain, \$29.75 (92.2\%) came from higher payments and \$2.51 from cheaper supply. We cannot separate the effects of forecast error and credit timing on receipts.
+
+A household at its bill limit may gain nothing by delaying an appliance. With gross charge $G$, ceiling $L$ and inconvenience $I$, minimizing $\min(G,L)+I$ requires comparing the minimizer of $G+I$ with no delay. Treating each planned day as month-end, households reduced peaks by \nyDailyCreditCut{}~kW on average and saved the supplier \$\nyDailyCreditSave. Waiting cost more than the bill saving relative to no delay in \nyDailyCreditLoss{} household months, down from \nyGrossCreditLoss{} under gross prices. With monthly foresight no household incurred this loss and mean relief was \nyFullCreditCut{}~kW.
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{figures/recovery-limit.pdf}
+\caption{Six-month supply cost and payment limits for 100 homes at $W$. The upper limit on payments assumes every household pays 102\% of its flat bill each month.}
+\label{fig:recovery}\end{figure}
+
+At $W$, flat demand cost 4.040 cents/kWh in July--December. The May--June reference of \nyRate{} cents/kWh left a \$1,209.03 deficit. Even moving every wet load saves at most \$\nyLimit{} by (\ref{eq:oracle}). Under hourly settlement, the minimum cost of \$\nyBestCost{} exceeds the payment ceiling of \$\nyRevenue{} by \$\nyGap{} (Fig.~\ref{fig:recovery}). Moving wet loads to the cheapest daily dispatch interval while retaining other quarter-hour loads still leaves \$\nyDispatchGap{} uncovered. For 12,854 homes at their own 3.7040 cents/kWh, the hourly shortfall is at least \$\nyCityGap.
+
+For 100 homes, (\ref{eq:cap}) requires at least \nyBreakEven{} cents/kWh. At 3.9235 cents/kWh (120\% of the July--December 2017 mean day-ahead price), the upper bound becomes positive (\$138.99). The original rule still lost \$665.14. Raising all delay-only Peak rates by the change in reference without reselecting them left a \$375.96 deficit.
+
+Let $G_j,U_j$ denote gross charges and kWh in household-month $j$. Adding $x$ in \$/kWh to all rates and $f$ preserves price differences and daily energy, hence schedules under gross pricing. To recover actual Peak costs at fixed $W$ we solve
+\begin{equation}
+ \sum_j\min\{G_j+xU_j,\,1.02(f+x)U_j\}=C.
+ \label{eq:fund}
+\end{equation}
+Receipts increase strictly with $x$. Adding \$0.0033223/kWh (\nyIncrease{} cents/kWh) raised the reference to \nyFunded{} cents/kWh and covered six months in aggregate despite losses in August and November. This retrospective change to the contract put all 600 bills above the original 102\% ceiling. Retaining that ceiling at the higher rates left \$\nyOldGap{} uncovered.
+
+\input{replication}
+\input{extensions}
+\input{improvements}
+
+\section{Related Work}\label{sec:related}
+Guo and Weeks link forecast errors to retail pricing and regulation \cite{guo}. Zugno et al.\ optimize retail offers over household schedules \cite{zugno}. We separate savings at fixed demand from changes in schedules and payments.
+
+Fowlie et al.\ tested enrollment defaults \cite{fowlie} and Blonz et al.\ studied thermostat automation by randomized encouragement \cite{blonz}. We assume participation and compare rates under a common controller. Following Borenstein \cite{boren13}, we distinguish payments by participants and nonparticipants.
+
+Con Edison's Wave 4 pilot found a 0.42\% summer weekday peak-hour reduction for its opt-out residential SC1 Rate II group \cite{conedtrial}. Whole-house response and demand-based delivery charges limit comparison with our appliance model. The 2018 time-of-day tariff \cite{conedrate} also differs from our energy-only contract.
+
+Research on aggregation \cite{sevlian} and weather-sensitive Manhattan demand \cite{mfredstudy} motivates our metered tests. Earlier Columbia projects considered wholesale forecasts \cite{classprice} and meter-based bills \cite{classmeter}. We trace both through a single supplier account.
+
+\section{Conclusion}
+Weather forecasts improved accuracy on simulated and metered demand. Both groups of 250 shared one test weather year, so their agreement tests sensitivity to the choice of homes. Savings depended on price spreads and vanished for small portfolios bidding alone in whole megawatts.
+
+Peak and time of use gave similar mean peak reductions. Higher payments accounted for most of Peak's margin gain. Even unrestricted daily shifts of wet appliances could not cover supply under the original bill cap. At 3.9235 cents/kWh the bound permits recovery, but both rules tested there lost money.
+
+A field trial could record bid allocations and randomize automation and prices separately. Household bills and indoor temperatures would measure the financial and comfort costs.
+
+\section{Contributions}
+All three authors edited the proposal slides. Calvin Chou also prepared and revised the slides for the final presentation. Our project plan assigned data cleaning and household feature preparation to Rayna Liu. It assigned household clustering, demand forecasting and the price response model to Calvin Chou, and hourly pricing, wholesale settlement and bill credits to Grace Yao.
+
+OpenAI Codex (GPT-6.3 Astra) assisted with the project code and report, and Google Antigravity assisted with manuscript review.
+
+\begin{thebibliography}{99}
+\bibitem{resstock} National Renewable Energy Laboratory, \emph{End-Use Load Profiles for the U.S. Building Stock}, \href{https://natlabrockies.github.io/ResStock.github.io/docs/data.html}{ResStock 2025.1 (2012, 2018) and 2024.2 (2018)}. \href{https://oedi-data-lake.s3.amazonaws.com/nrel-pds-building-stock/end-use-load-profiles-for-us-building-stock/2024/resstock_amy2018_release_2/resstock_documentation_2024_release_2.pdf}{Measure documentation}. \href{https://doi.org/10.25984/1876417}{doi:\nolinkurl{10.25984/1876417}}.
+\bibitem{nyiso} New York Independent System Operator, \href{https://mis.nyiso.com/public/menu.htm}{\emph{Market and Operations Data}}, Zone J, P-2A, P-4A, P-24A, P-58B and P-58C through Nov. 2026.
+\bibitem{dayahead} NYISO, \emph{Day-Ahead Scheduling Manual}, \href{https://www.nyiso.com/documents/20142/2923301/dayahd_schd_mnl.pdf/0024bc71-4dd9-fa80-a816-f9f3e26ea53a}{day-ahead market timeline}.
+\bibitem{isd} NOAA National Centers for Environmental Information, \href{https://www.ncei.noaa.gov/products/land-based-station/integrated-surface-database}{\emph{Integrated Surface Database}}, LaGuardia and John F. Kennedy International Airport.
+\bibitem{iem} Iowa Environmental Mesonet, Iowa State University, \href{https://mesonet.agron.iastate.edu/mos/}{\emph{Model Output Statistics Archive}}, KLGA, KJFK and KLAM.
+\bibitem{mfred} C. J. Meinrenken et al., “MFRED, 10 second interval real and reactive power for groups of 390 US apartments of varying size and vintage,” \emph{Scientific Data}, vol. 7, 2020. \href{https://doi.org/10.1038/s41597-020-00721-w}{doi:\nolinkurl{10.1038/s41597-020-00721-w}}, \href{https://doi.org/10.7910/DVN/X9MIDJ}{doi:\nolinkurl{10.7910/DVN/X9MIDJ}}, \href{https://doi.org/10.7910/DVN/EJ2C4F}{doi:\nolinkurl{10.7910/DVN/EJ2C4F}}, \href{https://doi.org/10.7910/DVN/C3TSQK}{doi:\nolinkurl{10.7910/DVN/C3TSQK}}.
+\bibitem{pseven} NYISO, \href{https://mis.nyiso.com/public/P-7list.htm}{\emph{ISO Load Forecast (P-7)}} and \href{https://www.nyiso.com/documents/20142/3625950/mpug.pdf}{\emph{Market Participants User's Guide}}, Sec. 5.6.1.
+\bibitem{billing} NYISO, \emph{Accounting and Billing Manual}, sections 3.2.2.1 and 6.1. \href{https://www.nyiso.com/documents/20142/2923231/acctbillmnl.pdf}{Load allocation and energy settlement}.
+\bibitem{increments} NYISO, \emph{Market Information System}, \href{https://mis.nyiso.com/public/htm/constraints/constraints.htm}{bid validation messages 30038 and 30039}.
+\bibitem{icap} NYISO, \emph{Installed Capacity Manual}, \href{https://www.nyiso.com/documents/20142/3037451/8-ICAP.pdf/da39103d-df67-e44c-ecee-8535eaec2a3c}{coincident peak load allocation}.
+\bibitem{chronos} A. F. Ansari et al., “Chronos-2: From univariate to universal forecasting,” arXiv:2510.15821, 2025. \url{https://huggingface.co/amazon/chronos-2}.
+\bibitem{rockafellar} R. T. Rockafellar and S. Uryasev, “Optimization of conditional value-at-risk,” \emph{Journal of Risk}, vol. 2, pp. 21--42, 2000. \href{https://doi.org/10.21314/JOR.2000.038}{doi:\nolinkurl{10.21314/JOR.2000.038}}.
+\bibitem{thermal} P. Bacher and H. Madsen, “Identifying suitable models for the heat dynamics of buildings,” \emph{Energy and Buildings}, vol. 43, pp. 1511--1522, 2011. \href{https://doi.org/10.1016/j.enbuild.2011.02.005}{doi:\nolinkurl{10.1016/j.enbuild.2011.02.005}}.
+\bibitem{guo} B. Guo and M. Weeks, “Dynamic tariffs, demand response, and regulation in retail electricity markets,” \emph{Energy Economics}, vol. 106, 105774, 2022. \href{https://doi.org/10.1016/j.eneco.2021.105774}{doi:\nolinkurl{10.1016/j.eneco.2021.105774}}.
+\bibitem{zugno} M. Zugno, J. M. Morales, P. Pinson, and H. Madsen, “A bilevel model for electricity retailers' participation in a demand response market environment,” \emph{Energy Economics}, vol. 36, pp. 182--197, 2013. \href{https://doi.org/10.1016/j.eneco.2012.12.010}{doi:\nolinkurl{10.1016/j.eneco.2012.12.010}}.
+\bibitem{fowlie} M. Fowlie et al., “Default effects and follow-on behaviour: Evidence from an electricity pricing program,” \emph{Review of Economic Studies}, vol. 88, pp. 2886--2934, 2021. \href{https://doi.org/10.1093/restud/rdab018}{doi:\nolinkurl{10.1093/restud/rdab018}}.
+\bibitem{blonz} J. Blonz, K. Palmer, C. J. Wichman and D. C. Wietelman, “Smart thermostats, automation, and time-varying prices,” \emph{American Economic Journal: Applied Economics}, vol. 17, no. 1, pp. 90--125, 2025. \href{https://doi.org/10.1257/app.20210618}{doi:\nolinkurl{10.1257/app.20210618}}.
+\bibitem{boren13} S. Borenstein, “Effective and equitable adoption of opt-in residential dynamic electricity pricing,” \emph{Review of Industrial Organization}, vol. 42, pp. 127--160, 2013. \href{https://doi.org/10.1007/s11151-012-9367-3}{doi:\nolinkurl{10.1007/s11151-012-9367-3}}.
+\bibitem{conedtrial} Resource Innovations and Apex Analytics, \emph{Con Edison Innovative Pricing Pilot Evaluation: Wave 4 Year 1}, Nov. 2024, Sec. 4.1.3, Fig. 4-7. \href{https://documents.dps.ny.gov/public/Common/ViewDoc.aspx?DocRefId=\%7B40B46F93-0000-C115-BCEC-54AB46EB7138\%7D}{Evaluation filed with the New York Department of Public Service}.
+\bibitem{conedrate} Consolidated Edison Company of New York, \emph{PSC No. 10---Electricity}, SC 1, Rate II, Jan. 2018. \href{https://www.coned.com/-/media/files/coned/documents/rates/electric/historical/psc-10/tariff/sc-201801.pdf}{Historical residential tariff}.
+\bibitem{sevlian} R. Sevlian and R. Rajagopal, “A scaling law for short term load forecasting on varying levels of aggregation,” \emph{Int. J. Electr. Power Energy Syst.}, vol. 98, pp. 350--361, 2018. \href{https://doi.org/10.1016/j.ijepes.2017.10.032}{doi:\nolinkurl{10.1016/j.ijepes.2017.10.032}}.
+\bibitem{mfredstudy} L. Li, C. J. Meinrenken, V. Modi and P. J. Culligan, “Impacts of COVID-19 related stay-at-home restrictions on residential electricity use and implications for future grid stability,” \emph{Energy and Buildings}, vol. 251, 111330, 2021. \href{https://doi.org/10.1016/j.enbuild.2021.111330}{doi:\nolinkurl{10.1016/j.enbuild.2021.111330}}.
+\bibitem{classprice} Columbia University, \href{https://www.graphen.ai/course/bigdata/slides/202312-12.pdf}{\emph{Electricity Price Forecasting}}, Sapphirine, project 202312-12, 2023.
+\bibitem{classmeter} Columbia University, \href{https://www.graphen.ai/course/bigdata/reports/201412-75.pdf}{\emph{Manage Energy Consumption by Smart Meters}}, Sapphirine, project 201412-75, 2014.
+\end{thebibliography}
+\end{document}

@@ -36,7 +36,7 @@
   <div class="frame">
     <p class="category">Columbia University <span> / </span> EECS E6893</p>
     <h1 id="headline">Electricity pricing<br>in New York City</h1>
-    <p class="deck">When does a weather forecast save more money for an electricity supplier, at the morning purchase or when setting household rates?</p>
+    <p class="deck">Weather forecasts improve demand estimates across years. We use New York City’s wholesale prices to measure what that changes in the morning purchase and in household pricing.</p>
     <div class="actions">
       <a class="primary-action" href="demo.html#marketExplorer">Replay the NYC market <span aria-hidden="true">→</span></a>
       <a class="secondary-action" href="demo.html#pricing">Compare orders and rates <span aria-hidden="true">→</span></a>
@@ -56,7 +56,7 @@
 <div class="frame opening">
   <section id="question" class="prose" data-search="Project goal, novelty and key findings">
     <p class="category">Goal and novelty</p>
-    <h2>What is a better forecast worth?</h2>
+    <h2>What forecast improvements save</h2>
     <p>Every morning, a supplier estimates how much electricity its customers will use tomorrow. It pays the real-time price for a shortfall and receives that same price for a surplus.</p>
     <p>We replayed each day with four combinations of morning orders and afternoon rates. Changing one decision at a time isolates the effect of the order from the effect of households moving their appliance use.</p>
     <p>For 100 simulated homes with fixed heating and cooling, a weather-informed purchase saved <strong>$125.35</strong> over six months. Changes in demand saved <strong>less than a penny</strong> more. Those purchases assume a fractional share of a larger order. Rounded to whole megawatts on their own, both orders become zero.</p>
@@ -117,7 +117,8 @@
       <p>Lower daily peaks did not always help at the grid’s busiest hour. During the annual statewide peak, hourly pricing lowered modeled cooling-portfolio demand by 142.7 kW and raised heat-pump portfolio demand by 27.2 kW.</p>
       <a class="next-link" href="demo.html#waterfallSection">Compare the controls <span aria-hidden="true">→</span></a>
     </div>
-    <h2>Checks against real demand</h2>
+    <h2>Forecast checks across years</h2>
+    <p>Models fitted on 2012 data scored every eligible month in 2018. Adding issued weather reduced hourly error in two groups of 250 simulated homes. <a href="methods.html#transfer">See the cross-year forecasts and tariff replay.</a></p>
     <p>For 390 Manhattan apartments, adding airport forecasts to calendar and recent weather data reduced hourly error from <strong>12.05 to 9.24 kWh</strong>. Using those predictions for a share of a larger purchase would have saved $1,121.49 over 7,328 matched hours in 2022. The meters recorded consumption. The purchases are hypothetical.</p>
     <p>The citywide forecast test tells a different story. Through October 2026 a blend of three models had the smallest average error. In November the two-model forecast did better. The order and price history let you see exactly which hours drove costs.</p>
     <a class="next-link" href="demo.html?marketDate=2026-11-30&amp;period=ytd#marketExplorer">Replay the Zone J market <span aria-hidden="true">→</span></a>

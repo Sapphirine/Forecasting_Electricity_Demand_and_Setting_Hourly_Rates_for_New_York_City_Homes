@@ -38,8 +38,8 @@ source-replay:
 
 # A compact release can refit and settle the complete 100-home comparison
 # with the core numerical stack. Other roster sizes here are order checks only.
-.PHONY: source-study source-package source-package-check
-source-study: verify source-replay
+.PHONY: source-study source-package source-package-check temporal-check
+source-study: verify source-replay temporal-check
 	$(PYTHON) scripts/gcp_review/source_record.py
 	$(PYTHON) -m src.operator_forecast --check
 	$(PYTHON) -m src.market_clock --history --check
@@ -54,6 +54,10 @@ source-study: verify source-replay
 	$(PYTHON) -m src.tariff_recovery --homes 100
 	$(PYTHON) -m src.credit_response --homes 100
 	$(PYTHON) -m src.interval_sensitivity
+
+temporal-check:
+	$(PYTHON) -m src.paired_years
+	$(PYTHON) -m src.refit_schedule
 
 source-package:
 	$(PYTHON) scripts/package_source.py
@@ -90,7 +94,7 @@ supplement:
 supplement-replay:
 	$(PYTHON) scripts/replay_supplement.py
 
-validation-check: unit-test verify pricing-check gcp-check
+validation-check: unit-test verify pricing-check gcp-check temporal-check
 	$(PYTHON) -m src.market_clock --check
 	$(PYTHON) -m src.annual_panel
 	$(PYTHON) -m src.annual_warehouse

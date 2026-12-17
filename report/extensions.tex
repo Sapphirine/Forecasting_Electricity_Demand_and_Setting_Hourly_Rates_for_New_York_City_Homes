@@ -1,0 +1,24 @@
+\subsection{Regional forecast accuracy by release time}
+\begin{table}[t]
+\caption{Zone J MAE (MW), January 2022--October 2026 (42,359 hours) and November 2026 (721 hours). Both morning cutoffs select identical P-7 files. The last three rows allow later releases.}\label{tab:clock}
+\centering\small
+\begin{tabular}{@{}lrr@{}}\toprule
+Forecast & First period & November\\\midrule
+\nyClockRows
+\bottomrule\end{tabular}
+\end{table}
+
+Through October our three-model forecast cut MAE by 20.36~MW relative to the P-7 available at purchase. Using the later file starting on the delivery day as the benchmark reduced the gain to 0.04~MW (Table~\ref{tab:clock}).
+
+For each hour we add the mean signed error (load minus forecast) to morning P-7. We use complete days from $D-29$ through $D-2$ released before 04:00, cap the correction at $\pm5\%$ and omit it with fewer than nine errors. We average corrected P-7 with a local model combining ridge, trees and a neural network (64 and 32 hidden units) trained on pre-2022 load, weather and calendar data.
+
+Before scoring November we assigned 40\%, 30\% and 30\% to corrected P-7, the local model and Chronos-2 \cite{chronos}, respectively. Their individual errors were 130.56, 147.53 and 150.02~MW through October and 67.58, 86.90 and 108.44~MW in November. We fine-tuned Chronos-2 on 1,437 pre-2018 dates. Its pretraining may overlap older public observations.
+
+The three-model forecast reduced MAE by 5.61~MW relative to two models through October [3.60, 7.60] using 4,000 paired circular seven-day block samples. In 7,295 hours after the Chronos-2 release (January--October 2026), MAE fell from 148.53 to 141.29~MW (gain [0.24, 13.71]). November reversed the ranking, with a gain of $-2.95$~MW $[-8.60,2.35]$.
+
+\subsection{Purchase adjustments at fixed demand}
+We shift purchases toward hours with high expected $R-A$ (\ref{eq:buy}), preserving daily MWh. We cap hourly changes at 5\% and charge \$1 per MWh moved one way. Using the last 56 complete 24-hour days, we estimate mean spreads or minimize expected extra cost plus 0.15 times its worst-5\% mean by linear programming \cite{rockafellar}. For 100 homes at flat demand, savings over $W$ were \$16.61 and \$14.39 (both adjusted $p=0.24$).
+
+We also raised $W$ by up to 15\% using positive 90th-percentile residuals by six-hour period over 14--28 prior days. An extra \nyUpperVolume{}~MWh in 169 days saved \$\nyUpperSaving{} before fees, cost more on \nyUpperWorse{} days and lost money at \$1 per added MWh.
+
+For Zone J we applied the 5\% limit, daily balance and fee to neural adjustments of the three-model order. We varied price inputs from one zone to eleven, holding architecture, loss, 1,095 training days and three seeds fixed. Through October the local rule saved \$2.96 million and the eleven-zone rule lost \$32,787. Gross gains of \$3.79 and \$1.39 million incurred fees of \$0.84 and \$1.42 million. Across seeds the eleven-zone result ranged from a \$382,586 loss to a \$377,142 gain. The daily difference (eleven minus one) had a 28-day interval of $-\$4{,}291$ to \$467. In November both lost money (\$24,829 and \$114,172), while the spread rule saved \$59,102. These exploratory comparisons reuse November at fixed market prices.

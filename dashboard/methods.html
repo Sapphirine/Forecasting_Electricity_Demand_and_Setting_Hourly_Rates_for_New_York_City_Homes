@@ -33,12 +33,12 @@
   <article class="prose">
 <section data-search="" id="forecast">
   <h2>Start with last week’s demand</h2>
-  <p>At 04:00 in New York, how much electricity should a supplier buy for each hour of tomorrow? Our first estimate simply repeated the load from the same hour last week. For 100 simulated homes across the five boroughs, that missed the mark by 12.52 kWh per hour on average.</p>
+  <p>At 04:00 in New York, the supplier forecasts each hour of demand for the next day. Our simplest forecast repeats the load from the same hour last week. For 100 simulated homes across the five boroughs, that missed the mark by 12.52 kWh per hour on average.</p>
   <p>We fitted models on January–April 2018, selected them on May–June and replayed the next 184 days, including both 01:00 hours when the clocks went back. First we gave the models the calendar and recent consumption. Then we added temperature and dew point forecasts, allowing six hours for weather bulletins to reach the supplier.</p>
   <div class="table-scroll">
     <table>
       <caption>Mean absolute error across 4,417 hours, July–December 2018</caption>
-      <thead><tr><th scope="col">Forecast for 100 homes</th><th scope="col">History only</th><th scope="col">With issued weather</th></tr></thead>
+      <thead><tr><th scope="col">Forecast for 100 homes</th><th scope="col">History only</th><th scope="col">With observed and issued weather</th></tr></thead>
       <tbody>
         <tr><th scope="row">Ridge regression</th><td>10.95 kWh</td><td>5.85 kWh</td></tr>
         <tr><th scope="row">Gradient-boosted trees</th><td>11.41 kWh</td><td>6.49 kWh</td></tr>
@@ -81,14 +81,15 @@
 
 <section data-search="" id="transfer">
   <h2>Change the weather year and the homes</h2>
-  <p>One summer could exaggerate the value of air-conditioning forecasts. We trained on 250 simulated homes in 2012, froze the coefficients and tested the same building models in 2018. Issued weather again reduced hourly error, from 17.14 to 9.80 kWh. Adding recent temperatures from multiple airports brought it down to 8.73 kWh.</p>
+  <p>We fitted ridge models on 2012 simulated loads and froze the coefficients before scoring January 8 through December 31, 2018. Issued weather cut mean absolute error from 17.14 to 9.80 kWh in the first group of 250 homes. A second group of 250 homes used the same settings and its own 2012 fit. Its error fell from 16.64 to 9.97 kWh. The two groups share the same test weather and prices.</p>
+  <p>Across 8,592 hours for the first group, the morning order saved $496.58 as a fraction of a larger purchase. Changes in simulated appliance demand contributed less than ten cents in either direction under two tariff calibrations from before 2018. Both order forecasts rounded to zero as stand-alone whole-megawatt bids.</p>
   <p>We then tested how well a small sample could represent all 12,854 occupied NYC dwelling models. For a revised forecast and tariff, weighting 100 homes by borough and prior consumption put the estimated wholesale saving within $51.37 of the full simulation. But it predicted a 198.71 kW cut in the six-month maximum. The full portfolio showed only 19.88 kW. We used all homes for the subsequent peak tests.</p>
   <details>
     <summary>Other transfer and model comparisons</summary>
     <p>We applied the original tariff to 900 other homes and checked the revised forecasting method on a second group of 250 buildings. Averaging regression and trees worked best within 2018. Regression alone transferred best among those candidates across years. A separate GPU experiment gave a shared household neural model one-quarter of the forecast weight. Error on the matched 250 homes edged down from 8.731 to 8.640 kWh, while wholesale cost rose $6.76.</p>
     <p>We also tested nine monthly models on Con Edison billing totals across 173 ZIP codes. A weather adjustment to a seasonal profile cut error from 33.10 to 28.46 kWh per account-month in 2024–25. Its lead narrowed to 0.02 kWh in the first half of 2026 and reversed when we weighted ZIP codes by account count.</p>
   </details>
-  <p class="source-note"><a href="../outputs/multiyear/metrics.csv">Cross-year tests</a> · <a href="../outputs/roster_settlement/summary.csv">Sample and full portfolio</a> · <a href="../docs/registry-2026.md">Utility accounts</a></p>
+  <p class="source-note"><a href="../docs/paired-years.md">Cross-year methods</a> · <a href="../outputs/validation/paired_years/forecast_summary.csv">Forecast scores</a> · <a href="../outputs/validation/paired_years/retail_summary.csv">Tariff replay totals</a> · <a href="../outputs/roster_settlement/summary.csv">Sample and full portfolio</a> · <a href="../docs/registry-2026.md">Utility accounts</a></p>
 </section>
 
 <section data-search="" id="meters">

@@ -2,9 +2,19 @@
 
 Calvin Chou, Rayna Liu and Grace Yao · Columbia University · EECS E6893 Big Data Analytics · Fall 2026 · Project 202612-17
 
-We measure how weather forecasts affect two decisions for an electricity supplier. The supplier orders power in the morning and posts a price schedule for households in the afternoon. We replay each decision with and without forecasts issued by that time. We use hourly wholesale prices for New York City, simulated appliance demand and historical weather.
+[Report](deliverables/report.pdf) · [Slides](deliverables/slides.pdf) · [Cross-year study and replay](docs/paired-years.md) · [Result tables](outputs/validation/paired_years/)
 
-For 100 modeled homes in the second half of 2018, changing the morning order saved $125.35 when the supplier could allocate a fraction of a larger trade. Changing the afternoon price saved less than a cent more. A standalone order rounded to whole megawatts lost that advantage. In a separate experiment, the supplier could shift laundry and dishwashing to cheaper hours, yet wholesale costs still exceeded what the reference household rate could cover. These results describe simulated behavior.
+A supplier estimates tomorrow’s demand before it buys power. Issued weather forecasts reduced errors for simulated New York City homes trained on 2012 data and evaluated from January 8 through December 31, 2018. The study then used actual Zone J prices to estimate how much of the resulting savings came from the purchase and how much came from households changing their appliance use.
+
+| Forecast test | Without issued weather | With issued weather |
+|---|---:|---:|
+| First 250 simulated homes, 2012 fit and 2018 test | 17.14 kWh | 9.80 kWh |
+| Second 250 simulated homes, 2012 fit and 2018 test | 16.64 kWh | 9.97 kWh |
+| 390 metered Manhattan apartments, 2022 test | 12.05 kWh | 9.24 kWh |
+
+The values are hourly mean absolute errors. The simulated groups share the same test weather and market prices. In the longer replay for the first group, the fractional morning purchase saved $496.58. Changing modeled appliance demand contributed less than ten cents under either earlier reference rate. With stand-alone whole-megawatt bids, both purchase forecasts rounded to zero.
+
+The detailed tariff study follows 100 simulated homes from July through December 2018. It compares peak demand, energy costs and household credits under the same purchase. That study and the longer simulation both use modeled responses to rates.
 
 ## Run the offline tests
 
@@ -42,7 +52,7 @@ The forecasts and original policy results go to `outputs/forecast/` and `outputs
 | Revisions and replay recovery | [Event journal](src/stream_journal.py), [recovery](src/stream_replay.py) |
 | Additional experiments and dashboard | [Notebooks](colab_plus/), [scripts](scripts/), [dashboard source](dashboard/) |
 
-This repository contains the implementation and tests. The course archives also contain prepared data, model outputs, cloud receipts and generated dashboard tables. Those files are needed for the full test suite, publication targets and interactive replay. The lists in [scripts](scripts/) describe those archives. Cloud scripts use `REPLACE_` placeholders in place of account and project identifiers. The offline tests and reference study run locally without cloud credentials.
+This repository contains the implementation, tests, paper and printed results. The course archives also contain the prepared inputs, extended model outputs, cloud receipts and generated dashboard tables. Those files are needed for the full test suite, publication targets and interactive replay. The lists in [scripts](scripts/) describe those archives. Cloud scripts use `REPLACE_` placeholders in place of account and project identifiers. The offline tests and reference study run locally without cloud credentials.
 
 ## Sources and licenses
 

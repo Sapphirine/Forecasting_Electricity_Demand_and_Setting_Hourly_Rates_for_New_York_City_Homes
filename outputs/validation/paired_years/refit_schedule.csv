@@ -1,0 +1,3 @@
+schedule,refits,hours,family,parameter,past_mae_kwh,issued_mae_kwh,purchase_saving_usd
+weekly,27,4417,boosted_trees,31,11.011409455454746,6.370229480093074,125.09423330747791
+monthly,6,4417,boosted_trees,31,12.121685868468758,6.531804521444423,70.08378927418336

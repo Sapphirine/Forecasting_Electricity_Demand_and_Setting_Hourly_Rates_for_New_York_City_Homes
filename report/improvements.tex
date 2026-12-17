@@ -1,0 +1,27 @@
+\subsection{Thermostat control and hourly pricing}
+For 12,854 homes with original equipment or heat pumps, we replace a conventional thermostat deadband with predictive control at a flat rate. We then vary prices under the same controller (Table~\ref{tab:thermal}).
+
+We model indoor air and building mass with two resistances and two heat capacities \cite{thermal}. For deviations $a,m$ from setpoint $T_s$, outdoor temperature $T_o$, internal gain $g$ and signed thermal power $Q$, heat flow $F=(m-a)/R_{am}$ gives $C_a\dot a=(T_o-T_s-a)/R_{oa}+F+g+Q$ and $C_m\dot m=-F$. Electric power equals $|Q|$ divided by the coefficient of performance. This coefficient is one for existing electric heat. For Upgrade~12 it varies with temperature for heating and equals 3.2 for cooling.
+
+At 16:00 we project the state to midnight using posted rates and issued weather. A backward quadratic approximation uses the current state and forecast temperatures through delivery. Equipment capacity takes precedence over the $\pm1.5^\circ$C comfort band. Commands within $10^{-10}$ thermal kW of zero count as idle. Observed temperature updates energy and state after each action. States persist across days.
+
+Both portfolios use the 100-home reference of \nyRate{} cents/kWh. We multiply the weather ridge order by $1+h$ for each local hour. With $S=R-A$ and relative forecast error $e$, we divide $\operatorname{Cov}(S,Se)$ by stabilized spread variance and clip the result to $\pm12\%$ to obtain $h$.
+
+We sample 128 complete historical days with replacement, pairing errors and spreads by local hour. To mean cost we add 0.15 times the mean of the costliest 5\% of cases, \$0.12 per peak kW and \$0.0001 per squared kW of positive hourly change. Adam updates hourly price parameters in 16 steps at 0.06. Within $[0.35f,2.25f]$, a common offset matches projected gross receipts to flat deadband. At posting the supplier solves the exact scheduling problem for appliance loads estimated from historical shares. Households then schedule their own daily requests.
+
+\begin{table}[t]
+\caption{Mean daily peak reduction at design ratings. Control alone compares predictive control with flat deadband. Other rows compare hourly rates with flat predictive control at fixed order, allowing wet advances and delays. Margin includes monthly credits.}\label{tab:thermal}
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrr@{}}\toprule
+Outcome & Cooling & Heat pumps\\\midrule
+\nyThermalRows
+\bottomrule\end{tabular}
+\end{table}
+
+May demand missed winter heating loads and gave 816 zero heat-pump ratings. The design floor $50/R_{oa}+3C_a$ exceeded every May 99.5th percentile. It raised median capacity from 1.68 to 9.91 thermal kW for 11,259 cooling systems and from 1.06 to 7.55 for 12,854 heat pumps. Under flat predictive control, hours with any comfort violation fell from 4,413 and 4,416 of 4,417 at May ratings to zero at design ratings.
+
+Hourly pricing reduced mean daily peaks by \nyExtraCut{}~kW more with heat pumps ([\nyExtraLow, \nyExtraHigh]~kW), yet raised heat-pump demand by 27.2~kW at the NYCA peak. For cooling and heat pumps respectively, energy fell by 598 and 5,686~kWh while net payments rose by \$3,270 and \$11,503. Flat control lost \$130,904 and \$144,371. The 2\% limit uses monthly flat deadband bills. Allowing delays only at fixed rates, reservations and thermostat schedules left reductions of 156.6 and 295.0~kW.
+
+With ResStock sizing and backup we controlled 11,134 homes with heating and cooling ratings or 11,230 with Upgrade~12. Other homes retained ResStock loads. With unchanged rates and delays only, relief averaged 140.0 and 288.4~kW. It was 78.4 and $-13.4$~kW at the NYCA peak and 102.6 and 17.4~kW at the Zone J peak. Both cases violated comfort limits. Energy changed by $+4{,}389$ and $-4{,}277$~kWh. Gross charges rose by \$9,267 and \$16,789, with credits unknown.
+
+Applying cooling rates to heat pumps without refitting cut daily peaks by 348.2~kW on average. The 28-day interval for the gain over heat-pump rates includes zero. On November~23 the six-month peak rose from 28.19~MW at 06:00 under flat control to 29.44~MW at 05:00 under the transferred tariff. At 05:00 demand exceeded flat control by 2,976.85~kW. Heating and cooling accounted for 2,975.33~kW of that increase and wet appliances for 1.52~kW.
