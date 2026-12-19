@@ -2,9 +2,17 @@
 
 Calvin Chou, Rayna Liu and Grace Yao · Columbia University · EECS E6893 Big Data Analytics · Fall 2026 · Project 202612-17
 
-[Report](deliverables/report.pdf) · [Slides](deliverables/slides.pdf) · [Cross-year study and replay](docs/paired-years.md) · [Result tables](outputs/validation/paired_years/)
+[Open the live dashboard](https://calvinchou.com/nyc-electricity/dashboard/index.html) · [Watch the demo](https://www.youtube.com/watch?v=Ij6jFgcuDzg) · [Final report](https://www.graphen.ai/course/bigdata/reports/202612-17.pdf) · [Slides (PDF)](https://www.graphen.ai/course/bigdata/slides/202612-17.pdf) · [Slides (PowerPoint)](https://www.graphen.ai/course/bigdata/pptslides/202612-17.pptx)
 
-A supplier estimates tomorrow’s demand before it buys power. Issued weather forecasts reduced errors for simulated New York City homes trained on 2012 data and evaluated from January 8 through December 31, 2018. The study then used actual Zone J prices to estimate how much of the resulting savings came from the purchase and how much came from households changing their appliance use.
+The links above open the final course submissions. The report and slides in `deliverables/` are earlier versions.
+
+[Try the guided demo](https://calvinchou.com/nyc-electricity/dashboard/tour.html) to compare orders for 100 simulated homes. Switch from sharing a larger order to buying separately, then change the monthly bill limit to see how many bills receive credits.
+
+## Forecast results
+
+[Cross-year study and replay](docs/paired-years.md) · [Result tables](outputs/validation/paired_years/)
+
+A supplier estimates tomorrow’s demand before it buys power. We trained our models on simulated electricity use in 2012 and tested them on the same homes from January 8 through December 31, 2018. Adding weather forecasts reduced the average hourly error in both groups. The study then used actual Zone J prices to estimate how much of the resulting savings came from the purchase and how much came from households changing their appliance use.
 
 | Forecast test | Without issued weather | With issued weather |
 |---|---:|---:|
