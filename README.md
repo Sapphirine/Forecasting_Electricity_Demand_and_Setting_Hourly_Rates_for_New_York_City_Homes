@@ -1,4 +1,4 @@
-# NYC Electricity Grid Pricing
+# Forecasting Electricity Demand and Setting Hourly Rates for New York City Homes
 
 Calvin Chou, Rayna Liu and Grace Yao · Columbia University · EECS E6893 Big Data Analytics · Fall 2026 · Project 202612-17
 
